@@ -139,17 +139,18 @@ internal fun Suggestions(browser:GeckoBrowser,s:AppSettings,engine:String,input:
 }
 
 @Composable
-internal fun ShakeSummary(show:()->Unit){
+internal fun ShakeSummary(sensitivity:String,show:()->Unit){
     val context=androidx.compose.ui.platform.LocalContext.current
     val callback by rememberUpdatedState(show)
-    androidx.lifecycle.compose.LifecycleResumeEffect(context){
+    val threshold=when(sensitivity){"Low"->900;"High"->400;else->625}
+    androidx.lifecycle.compose.LifecycleResumeEffect(context,sensitivity){
         val manager=context.getSystemService(android.hardware.SensorManager::class.java)
         val sensor=manager.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
         val listener=object:android.hardware.SensorEventListener{
             var last=0L
             override fun onAccuracyChanged(sensor:android.hardware.Sensor?,accuracy:Int){}
             override fun onSensorChanged(event:android.hardware.SensorEvent){
-                if(event.values.sumOf{(it*it).toDouble()}>625&&event.timestamp-last>400000000L){
+                if(event.values.sumOf{(it*it).toDouble()}>threshold&&event.timestamp-last>400000000L){
                     if(event.timestamp-last<1200000000L)callback()
                     last=event.timestamp
                 }

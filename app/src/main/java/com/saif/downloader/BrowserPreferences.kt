@@ -19,21 +19,31 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val SECURITY="Security and privacy"
-private val privacyItems=listOf("DNS over HTTPS","Ad blocking","Network","Device privacy","Private browsing",
-    "HTTPS-Only Mode","Enhanced Tracking Protection","Site settings","Delete browsing data","Delete browsing data on quit",
-    "Notifications","Data collection","Local Network Access / Nearby Devices")
-
 private val groups=linkedMapOf(
-    "General" to listOf("Search","Tabs","Homepage","Customize","Passwords","Autofill","Accessibility","Language","Translations","Page summaries","Set as default browser"),
-    "Advanced" to listOf(SECURITY,"Backup and restore","Extensions","Open links in apps","Download Settings","Browser engine","Browser Labs","Remote debugging via USB"),
+    "General" to listOf("Search","Tabs","Homepage","Customize","Passwords and Autofill","Accessibility","Language","Translations","Page summaries","AI controls","Set as default browser"),
+    "Privacy and security" to listOf("Private browsing","HTTPS-Only Mode","DNS over HTTPS","Network","Ad blocking",
+        "Enhanced Tracking Protection","Site settings","Delete browsing data","Delete browsing data on quit","Notifications","Data collection"),
+    "Advanced" to listOf("Extensions","Open links in apps","Download Settings","Backup and restore","Browser engine","Browser Labs","Remote updates","Remote debugging via USB","Local Network Access / Nearby Devices"),
     "About" to listOf("Feedback","About Velox")
+)
+private val searchTerms=mapOf(
+    "Customize" to "theme dark night light glass toolbar gestures address bar app icon",
+    "Search" to "voice Google Lens clipboard autocomplete suggestions",
+    "Homepage" to "wallpaper shortcuts continue opening screen",
+    "Site settings" to "DRM persistent storage autoplay desktop cross-site cookies local network",
+    "Tabs" to "previews grid list inactive restore",
+    "Private browsing" to "lock shortcut screenshots",
+    "Page summaries" to "shake sensitivity highlights",
+    "Translations" to "languages download exceptions",
+    "Enhanced Tracking Protection" to "fingerprinting global privacy control trackers",
+    "Browser Labs" to "preload parallel media website isolation",
+    "Remote updates" to "remote improvements filters automatic update checks"
 )
 
 @Composable
 internal fun Modifier.settingsCapsule():Modifier {
     val height=with(androidx.compose.ui.platform.LocalDensity.current){78.sp.toDp().coerceAtLeast(78.dp)}
-    return fillMaxWidth().glassRow().height(height)
+    return fillMaxWidth().glassRow().heightIn(min=height)
 }
 
 @Composable
@@ -46,21 +56,22 @@ private fun Option(label:String,detail:String="",click:()->Unit){
 }
 
 @Composable
-internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoBrowser,exit:()->Unit,clear:()->Unit,legacy:@Composable (String)->Unit){
+internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoBrowser,exit:()->Unit,legacy:@Composable (String)->Unit){
     val context=LocalContext.current
     var section by rememberSaveable{mutableStateOf(browser.startSection)}
     LaunchedEffect(Unit){browser.startSection=""}
     var searching by rememberSaveable{mutableStateOf(false)}
     var query by rememberSaveable{mutableStateOf("")}
     var sheet by remember{mutableStateOf("")}
-    var confirm by remember{mutableStateOf(false)}
+
     val scroll=rememberScrollState()
-    val privacyScroll=rememberScrollState()
+    var parents by rememberSaveable{mutableStateOf(arrayListOf<String>())}
+    fun nested(target:String){parents=ArrayList(parents+section);section=target}
     fun back(){
         when{
             section in listOf("Default search engine","Manage alternative search engines")->section="Search"
             section=="Auto convert to MP4"->section="Download Settings"
-            section in privacyItems && !searching->section=SECURITY
+            parents.isNotEmpty()->{section=parents.last();parents=ArrayList(parents.dropLast(1))}
             section.isNotEmpty()->section=""
             searching->{searching=false;query=""}
             else->exit()
@@ -74,34 +85,34 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
         runCatching{context.startActivity(intent)}.onFailure{context.startActivity(Intent(Settings.ACTION_SETTINGS))}
     }
     fun detail(name:String)=when(name){
-        SECURITY->"Secure DNS, ad blocking and device privacy"
+        "AI controls"->if(settings.flag("blockTools",false))"Blocked" else "Translations, highlights, Lens and voice"
         "Ad blocking"->if(settings.adBlock)"On · Filters and blocked domains" else "Off · Manage ad filters"
-        "Device privacy"->"Fingerprinting, VPN and network status"
+
         "Private browsing"->"Private tabs and screenshot permissions"
-        "Site settings"->"Camera, microphone, location and cookies"
+        "Site settings"->"Autoplay, permissions, cookies and exceptions"
         "Delete browsing data"->"Choose which local data to remove"
         "Data collection"->"Review data sharing"
         "Local Network Access / Nearby Devices"->"Manage nearby device access in Android"
-        "Browser Labs"->"Preloading, previews and media checks"
+        "Browser Labs"->"Website isolation, preloading and media checks"
+        "Remote updates"->"Release checks and ad filter downloads"
         "Browser engine"->if(settings.geckoEnabled)"GeckoView" else "Android WebView"
-        "Passwords"->"Manage saved logins"
-        "Autofill"->"Choose a filling service"
+        "Passwords and Autofill"->"Android provider and site exceptions"
         "Accessibility"->"Text size and website zoom"
         "Translations"->"Language and translation tools"
         "Page summaries"->"On-device highlights and gestures"
         "Feedback"->"Report a problem on GitHub"
         "Backup and restore"->"Export or merge bookmarks and shortcuts"
         "About Velox"->"Version, updates and licenses"
-        "Search"->settings.choice("engine","Google")
-        "Tabs"->if(settings.restoreTabs)"Restore tabs" else "Start fresh"
-        "Homepage"->if(settings.restoreTabs&&!settings.flag("home_start",false))"Open on last tab" else "Open on homepage"
+        "Search"->settings.defaultEngine()
+        "Tabs"->if(settings.restoreTabs)"Close · "+settings.choice("expire","Manually") else "Start fresh"
+        "Homepage"->if(settings.flag("private_start",false))"Private tab" else if(settings.restoreTabs)settings.openingScreen() else "Homepage"
         "Customize"->theme
-        "Language"->settings.choice("language","System")
+        "Language"->settings.choice("language","System").let{if(it=="System")it else java.util.Locale.forLanguageTag(it).displayName}
         "HTTPS-Only Mode"->settings.choice("https","Off")
         "Enhanced Tracking Protection"->settings.choice("protection","Standard")
         "DNS over HTTPS"->if(!settings.geckoEnabled)"Use GeckoView for secure DNS" else settings.dnsLevel()+ (Uri.parse(settings.geckoDns).host?.let{" · $it"}?:"")
         "Delete browsing data on quit"->if(settings.flag("quit_clear",false))"On" else "Off"
-        "Open links in apps"->if(settings.externalApps)"Allow in legacy WebView" else "Off"
+        "Open links in apps"->settings.linkMode()
         "Notifications"->if(context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled())"Allowed" else "Not allowed"
         "Network"->"VPN/DNS · IKEv2, Secure DNS and Android Private DNS"
         "Download Settings"->"Storage, Wi-Fi, history and MP4 conversion"
@@ -144,19 +155,10 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
     }){inset->
         if(section.isEmpty()){
             Column(Modifier.fillMaxWidth().verticalScroll(scroll).then(inset)){
-                if(!searching)Surface(Modifier.fillMaxWidth().padding(10.dp),shape=RoundedCornerShape(10.dp),shadowElevation=3.dp){
-                    Row(Modifier.padding(20.dp),verticalAlignment=Alignment.CenterVertically){
-                        coil.compose.AsyncImage(R.drawable.velox,null,Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)))
-                        Column(Modifier.padding(start=16.dp)){
-                            Text("Local profile",style=MaterialTheme.typography.titleMedium)
-                            Text("Tabs and bookmarks stay on this device",color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
                 var matches=0
-                val visibleGroups=if(searching && query.isNotBlank())groups+mapOf(SECURITY to privacyItems) else groups
+                val visibleGroups=groups
                 visibleGroups.forEach{(heading,entries)->
-                    val visible=entries.filter{(heading+" "+it+" "+detail(it)+if(it=="DNS over HTTPS")" Secure DNS" else if(it=="Ad blocking")" ad blocker adblocker" else "").contains(query.trim(),true)}
+                    val visible=entries.filter{(heading+" "+it+" "+searchTerms[it].orEmpty()+" "+detail(it)+if(it=="DNS over HTTPS")" Secure DNS" else if(it=="Ad blocking")" ad blocker adblocker" else "").contains(query.trim(),true)}
                     matches+=visible.size
                     if(visible.isNotEmpty()){
                         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
@@ -167,7 +169,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                                 var held by remember{mutableStateOf(roles.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER))}
                                 androidx.lifecycle.compose.LifecycleResumeEffect(context){held=roles.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER);onPauseOrDispose{}}
                                 Option(name,if(held)"Velox is the default" else "Choose Velox for web links"){defaultBrowser(context)}
-                                Option("Open Android default apps","Browser app"){openDefaults(context)}
+
                             }else if(name=="Remote debugging via USB"){
                                 var debug by remember{mutableStateOf(browser.runtime.settings.getRemoteDebuggingEnabled())}
                                 Row(Modifier.settingsCapsule().padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically){
@@ -177,7 +179,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                                     }
                                     Switch(debug,{debug=it;browser.runtime.settings.setRemoteDebuggingEnabled(it)})
                                 }
-                            }else Option(if(name=="Local Network Access / Nearby Devices")"Local network access" else name,detail(name)){
+                            }else Option(when(name){"Network"->"VPN/DNS";"Local Network Access / Nearby Devices"->"Local network access";else->name},detail(name)){
                                 when(name){
                                     "Set as default browser"->defaultBrowser(context)
                                     "Extensions"->sheet=name
@@ -191,25 +193,6 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                 }
                 if(matches==0)Text("No settings found",Modifier.padding(18.dp))
             }
-        }else if(section==SECURITY){
-            Column(Modifier.fillMaxWidth().verticalScroll(privacyScroll).then(inset)){
-                privacyItems.forEach{name->
-                    val label=when(name){
-                        "Local Network Access / Nearby Devices"->"Local network access"
-                        "Network"->"VPN/DNS"
-                        "DNS over HTTPS"->"Secure DNS"
-                        "Ad blocking"->"Ad blocker"
-                        else->name
-                    }
-                    Option(label,detail(name)){
-                        when(name){
-                            "Notifications"->launch(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                            "Local Network Access / Nearby Devices"->launch(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,true)
-                            else->section=name
-                        }
-                    }
-                }
-            }
         }else key(section){
             if(section in listOf("Download Settings","Feedback","Browser engine","Ad blocking","Delete browsing data","Customize","Auto convert to MP4")){
                 if(section=="Download Settings"||section=="Ad blocking")Spacer(inset)
@@ -219,21 +202,17 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
             }else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).then(inset)){
                 when(section){
                     "Backup and restore"->BackupScreen(settings,browser)
-                    "Device privacy"->{
-                        Text("Secure DNS encrypts lookups. Websites still see your public IP. A VPN changes the route for apps it covers.",Modifier.padding(16.dp))
-                        NetworkPrivacyStatus()
-                        Option("VPN/DNS","Manage VPN and DNS providers"){section="Network"}
-                        Text("Reduce identifying browser signals in GeckoView. Some sites may work differently. This cannot hide your identity when signed in.",Modifier.padding(16.dp))
-                        toggle("Fingerprinting protection","fingerprint",true){settings.setFlag("fingerprint",it);browser.applyPreferences()}
-                        toggle("Global Privacy Control","gpc"){settings.setFlag("gpc",it);browser.applyPreferences()}
-                        toggle("Preload pages","preload",true)
-                        Text("Preloading contacts linked sites before you open them. Turn it off to limit these connections.",Modifier.padding(16.dp))
+                    "Remote updates"->{
+                        toggle("Check GitHub for Velox updates","checkUpdates",true)
+                        toggle("Fetch missing ad filter lists","autoFilters",true)
+                        Text("Manual checks in About Velox and individual filter updates remain available. Extensions and translation downloads are managed separately.",Modifier.padding(16.dp))
                     }
                     "Browser Labs"->{
+                        toggle("Website isolation","siteIsolation")
+                        Text("Request separate website processes on the next full app restart. Turning this off restores the Gecko default. May use more memory.",Modifier.padding(16.dp))
                         Text("Parallel media checks",Modifier.padding(18.dp),style=MaterialTheme.typography.titleMedium)
                         Text("Choose how many sources the browser verifies at once. All results stay available.",Modifier.padding(horizontal=18.dp))
                         options("parallel",listOf("1","2","3","4"),"3")
-                        toggle("Show tab previews","previews",true)
                         toggle("Preload pages","preload",true)
                         Text("Allow up to two nearby article links to load early on the same HTTPS site. Uses extra data. Excludes private tabs. Applies on the next page.",Modifier.padding(horizontal=18.dp))
                     }
@@ -289,7 +268,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                     "Search"->{
                         Option("Default search engine",settings.defaultEngine()){section="Default search engine"}
                         Option("Manage alternative search engines","Edit engines visible in the search menu"){section="Manage alternative search engines"}
-                        toggle("Google Lens shortcut when using Google","lens",false)
+                        if(!settings.flag("blockTools",false))toggle("Google Lens shortcut when using Google","lens",false)
                         Option("Add search widget to Home screen","Opens Velox with the keyboard ready"){
                             val manager=android.appwidget.AppWidgetManager.getInstance(context)
                             if(!manager.isRequestPinAppWidgetSupported||!manager.requestPinAppWidget(android.content.ComponentName(context,VeloxWidget::class.java),null,null))
@@ -298,9 +277,12 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         HorizontalDivider()
                         Text("Online suggestions",Modifier.padding(18.dp),style=MaterialTheme.typography.titleMedium)
                         Text("Send typed search words to Google, Bing, Wikipedia or DuckDuckGo when selected. Other engines use local suggestions only.",Modifier.padding(horizontal=18.dp))
-                        toggle("Show search suggestions","online")
-                        toggle("Allow online suggestions in private tabs","onlinePrivate")
-                        toggle("Show Google trending searches on empty input","trends")
+                        var online by remember{mutableStateOf(settings.flag("online",false))}
+                        toggle("Show search suggestions","online"){online=it;settings.setFlag("online",it)}
+                        if(online){
+                            toggle("Allow online suggestions in private tabs","onlinePrivate")
+                            toggle("Show Google trending searches on empty input","trends")
+                        }
                         HorizontalDivider()
                         Text("Address bar",Modifier.padding(18.dp),style=MaterialTheme.typography.titleMedium)
                         toggle("Show recent searches","recent",true)
@@ -308,7 +290,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         toggle("Search bookmarks","suggestBookmarks",true)
                         toggle("Search open tabs","suggestTabs",true)
                         toggle("Show clipboard links","clipboard")
-                        toggle("Voice search","voice",true)
+                        if(!settings.flag("blockTools",false))toggle("Voice search","voice",true)
                         toggle("Autocomplete URLs","complete",true)
                     }
                     "Accessibility"->{
@@ -326,9 +308,9 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         Text("This is how text will look on websites.",Modifier.padding(18.dp),fontSize=(if(auto)16f else scale*.16f).sp)
                         toggle("Zoom on all websites","forceZoom"){settings.setFlag("forceZoom",it);browser.applyPreferences()}
                     }
-                    "Passwords","Autofill"->{
+                    "Passwords and Autofill"->{
                         Text("Android handles filling and saving passwords, addresses and payment methods. Your provider decides what it supports and syncs. Velox stores no copies.",Modifier.padding(18.dp))
-                        toggle("Use Android Autofill in Velox","autofill",true)
+                        toggle("Use Android Autofill in GeckoView","autofill",true)
                         toggle("Allow Autofill in private tabs","privateFill")
                         val manager=context.getSystemService(android.view.autofill.AutofillManager::class.java)
                         var active by remember{mutableStateOf(manager.isEnabled)}
@@ -336,7 +318,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                             active=manager.isEnabled
                             onPauseOrDispose{}
                         }
-                        Option(if(section=="Passwords")"Manage password provider" else "Manage Autofill provider",
+                        Option("Manage Android provider",
                             if(active)"Android Autofill is active" else "Choose a provider in Android settings"){
                             val actions=listOf("android.settings.CREDENTIAL_PROVIDER","android.settings.AUTOFILL_SETTINGS",Settings.ACTION_SECURITY_SETTINGS)
                             actions.firstOrNull{action->runCatching{context.startActivity(Intent(action))}.isSuccess}
@@ -360,15 +342,42 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         toggle("Show tab previews","previews",true)
                         toggle("Privacy report in tab manager","tabReport",true)
                     }
+                    "AI controls"->{
+                        var blocked by remember{mutableStateOf(settings.flag("blockTools",false))}
+                        toggle("Block smart tools","blockTools"){
+                            blocked=it;settings.setFlag("blockTools",it);browser.applyPreferences()
+                        }
+                        Text("Disables translation, local page highlights, voice input and the Lens shortcut. Your individual choices are kept.",Modifier.padding(16.dp))
+                        if(!blocked){
+                            listOf("Translations","Page summaries","Search").forEach{target->
+                                Option(target,if(target=="Search")"Voice search and Lens" else detail(target)){nested(target)}
+                            }
+                        }
+                    }
                     "Page summaries"->{
-                        Text("Highlights use sentences from the page on this device. Choose Summarize page in Customize for a toolbar shortcut.",Modifier.padding(18.dp))
-                        toggle("Shake to summarize","shake")
+                        if(settings.flag("blockTools",false))Text("Disabled in AI controls",Modifier.padding(16.dp))
+                        else {
+                            var enabled by remember{mutableStateOf(settings.toolEnabled("summaries"))}
+                            toggle("Summarize pages","summaries",true){enabled=it;settings.setFlag("summaries",it);browser.applyPreferences()}
+                            if(enabled){
+                                Text("Velox selects sentences locally. Reload existing pages after enabling highlights.",Modifier.padding(18.dp))
+                                var shake by remember{mutableStateOf(settings.flag("shake",false))}
+                                toggle("Shake to summarize","shake"){shake=it;settings.setFlag("shake",it)}
+                                if(shake){
+                                    Text("Shake sensitivity",Modifier.padding(16.dp))
+                                    options("sensitivity",listOf("Low","Medium","High"),"Medium")
+                                }
+                            }
+                        }
                     }
                     "Homepage"->{
                         Text("Wallpapers",Modifier.padding(18.dp),style=MaterialTheme.typography.titleLarge)
                         WallpaperPicker(settings)
                         HorizontalDivider()
-                        toggle("Start on the homepage","home_start")
+                        Text("Opening screen",Modifier.padding(16.dp))
+                        options("opening",listOf("Homepage","Last tab","After four hours"),settings.openingScreen())
+                        Text("After four hours away, start on Home. Last tab requires tab restore. Private startup takes priority.",Modifier.padding(16.dp))
+                        toggle("Continue browsing","continueTabs")
                         toggle("Recently visited","home_history")
                         toggle("Bookmarks","home_bookmarks")
                         toggle("Show site shortcuts","shortcuts_visible",true)
@@ -376,15 +385,37 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                     }
                     "Language"->{
                         Text("Preferred website language",Modifier.padding(18.dp))
-                        options("language",listOf("System","en","hi","ur","bn","ar","fr","de","es","it","ja","ko","pt","ru","zh"))
+                        LanguagePicker(settings,browser)
                     }
-                    "Translations"->Option("Find translation extensions","Search Velox Extensions"){
-                        sheet="TranslateStore"
+                    "Translations"->{
+                        if(settings.flag("blockTools",false))Text("Disabled in AI controls",Modifier.padding(16.dp))
+                        else {
+                            var enabled by remember{mutableStateOf(settings.toolEnabled("translations"))}
+                            toggle("Translate pages on device","translations",true){
+                                enabled=it;settings.setFlag("translations",it);browser.applyPreferences()
+                            }
+                            if(enabled){
+                                toggle("Offer to translate when possible","offerTranslation"){
+                                    settings.setFlag("offerTranslation",it);browser.applyPreferences()
+                                }
+                                toggle("Download missing files when translating","downloadTranslation",true)
+                                Text("Turn off to use only downloaded files on metered connections and Wi-Fi. Translation extensions have their own settings.",Modifier.padding(16.dp))
+                                Option("Automatic translation and downloads","Language files and site exceptions"){nested("Translation files")}
+                                Option("Find translation extensions"){sheet="TranslateStore"}
+                            }
+                        }
                     }
+                    "Translation files"->TranslationFiles(settings)
                     "Private browsing"->{
+                        Option("Add private browsing shortcut","Pin to your Home screen"){pinPrivateTab(context)}
+                        val lock=context.getSystemService(android.app.KeyguardManager::class.java)
+                        if(lock.isDeviceSecure){
+                            toggle("Require screen lock on return","privateLock")
+                            Text("Locks Velox after it goes into the background with any private tab open.",Modifier.padding(16.dp))
+                        }else Option("Set up a device lock"){launch(Settings.ACTION_SECURITY_SETTINGS)}
                         toggle("Start in a private tab","private_start")
                         toggle("Open external web links in private tabs","privateLinks")
-                        toggle("Allow screenshots in private tabs","privateScreens")
+                        toggle("Allow screenshots when unlocked","privateScreens")
                         Option("Open private tab","Private tabs are excluded from saved tabs and history"){browser.newTab(privateMode=true);exit()}
                     }
                     "HTTPS-Only Mode"->options("https",listOf("Off","Private tabs","All tabs"))
@@ -417,17 +448,25 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                                 toggle("Isolate cross-site cookies","isolate",true){settings.setFlag("isolate",it);browser.applyCookies()}
                             }
                         }
+                        toggle("Fingerprinting protection","fingerprint",true){settings.setFlag("fingerprint",it);browser.applyPreferences()}
                         toggle("Tell websites not to share or sell data","gpc"){settings.setFlag("gpc",it);browser.applyPreferences()}
                         Text("Reload open pages to apply changes. Extensions can also block content.",Modifier.padding(16.dp))
                     }
                     "Site settings"->{
                         Text("Ask before access on secure sites. Turn off to block new requests. Reload to end an active session.",Modifier.padding(16.dp))
+                        toggle("Desktop mode for new tabs","desktopDefault")
+                        Text("Autoplay",Modifier.padding(16.dp))
+                        options("autoplay",listOf("Browser default","Block audio","Block audio and video","Allow audio and video"))
+                        Text("Ask before allowing",Modifier.padding(16.dp))
                         listOf("Camera","Microphone","Location").forEach{toggle(it,"ask"+it,true)}
+                        webPermissions.values.forEach{toggle(it,"ask"+it,false)}
+                        Text("Saved permissions may take priority. Reset them to apply new defaults. Website notifications require a push service and are unavailable.",Modifier.padding(16.dp))
                         Option("Android permissions","Review or revoke device access"){launch(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,true)}
-                        Option("Reset site permissions","Forget saved site decisions"){browser.runtime.storageController.clearData(org.mozilla.geckoview.StorageController.ClearFlags.SITE_SETTINGS)}
+                        Option("Exceptions","Review or reset saved website decisions"){nested("Site exceptions")}
                         toggle("Allow cookies","cookies",true){settings.cookies=it;browser.applyCookies()}
-                        Option("Clear site storage","Removes cookies and site data, history and open tabs"){confirm=true}
+
                     }
+                    "Site exceptions"->SiteExceptions(browser)
                     "Delete browsing data on quit"->{
                         toggle("Show Quit and clear data in the browser menu","quit_clear")
                         Text("Only when you choose Quit in Velox. Applies to Gecko tabs. Saved files stay on your device.",Modifier.padding(16.dp))
@@ -437,7 +476,10 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         toggle("Cached images and files","quitCache",true)
                         toggle("Site permissions and settings","quitPermissions",true)
                     }
-                    "Open links in apps"->toggle("Allow external links in legacy WebView","external_apps"){settings.externalApps=it}
+                    "Open links in apps"->{
+                        Text("Phone, email, SMS, maps and store links tapped on websites. Private tabs always ask unless blocked. Web links stay in Velox.",Modifier.padding(16.dp))
+                        options("linkMode",listOf("Always","Ask before opening","Never"),settings.linkMode())
+                    }
                     "Data collection"->Text("History, bookmarks and preferences are stored locally. Searches go to the selected provider. Extensions and filter updates contact their publishers. Downloads use Android networking.",Modifier.padding(18.dp))
                     "About Velox"->{
                         Option("Check for updates","Check the latest Velox release",LocalUpdateCheck.current)
@@ -451,12 +493,4 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
             }
         }
     }
-    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Clear data and close tabs?")},confirmButton={TextButton(onClick={confirm=false;clear()}){Text("Clear")}},dismissButton={TextButton(onClick={confirm=false}){Text("Cancel")}})
-    
-}
-
-@Composable
-private fun NetworkPrivacyStatus(){
-    val network=rememberNetworkStatus()
-    Text(network.summary,Modifier.padding(16.dp),style=MaterialTheme.typography.titleMedium)
 }

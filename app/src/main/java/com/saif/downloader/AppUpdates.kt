@@ -98,6 +98,7 @@ internal val LocalUpdateCheck=staticCompositionLocalOf<()->Unit>{{}}
     }
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){install()}
     fun check(manual:Boolean){
+        if(!manual && !AppSettings(context).flag("checkUpdates",true))return
         if(checking||offer!=null||task!=null)return
         val now=System.currentTimeMillis()
         if(!manual && (now-prefs.getLong("last",0)) in 0L until 21600000L)return

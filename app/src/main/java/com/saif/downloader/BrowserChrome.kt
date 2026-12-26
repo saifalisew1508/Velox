@@ -116,7 +116,11 @@ internal fun BrowserChrome(browser:GeckoBrowser,settings:AppSettings,dialog:Stri
     val keyboard=LocalSoftwareKeyboardController.current
     val bottom=settings.choice("locationBar","Top")=="Bottom"
     val hidden=!home&&!editing&&tab.hideToolbar&&settings.flag("hideBar",false)
-    val shortcut=settings.choice("actionBar","New tab")
+    val translate=settings.toolEnabled("translations")
+    val summarize=settings.toolEnabled("summaries")
+    val shortcut=settings.choice("actionBar","New tab").let{
+        if(it=="Translate"&&!translate || it=="Summarize page"&&!summarize)"None" else it
+    }
     val group=browser.tabs.filter{it.privateMode==tab.privateMode}
     fun select(target:GeckoTab){
         if(allowPreview)view?.let{takeTabPreview(it,tab,browser)}
@@ -127,17 +131,15 @@ internal fun BrowserChrome(browser:GeckoBrowser,settings:AppSettings,dialog:Stri
         if(browser.focusAddress&&dialog.isEmpty()){tab.hideToolbar=false;withFrameNanos{};requester.requestFocus();keyboard?.show();browser.focusAddress=false}
     }
     BackHandler(editing){focus.clearFocus();field=TextFieldValue(tab.url)}
-    if(!home&&dialog.isEmpty()&&settings.flag("shake",false))ShakeSummary{open("Summary")}
+    if(summarize&&!home&&dialog.isEmpty()&&settings.flag("shake",false))ShakeSummary(settings.choice("sensitivity","Medium")){open("Summary")}
     PageTools(browser,settings,dialog){open("")}
-    if(dialog=="Summary")AlertDialog(onDismissRequest={open("")},title={Text("Page highlights")},text={
+    if(summarize&&dialog=="Summary")AlertDialog(onDismissRequest={open("")},title={Text("Page highlights")},text={
         Text(tab.highlights.ifBlank{"No article text found on this page."},Modifier.verticalScroll(rememberScrollState()))
     },confirmButton={TextButton(onClick={open("")}){Text("Close")}})
-    if(dialog=="Translate page")AlertDialog(onDismissRequest={open("")},title={Text("Translate page")},text={
-        Text("Send this page address to Google Translate? Only use this for public pages.")
-    },confirmButton={TextButton(onClick={
-        val language=settings.choice("language","System").let{if(it=="System")java.util.Locale.getDefault().language else it}
-        open("");browser.newTab("https://translate.google.com/translate?sl=auto&tl="+Uri.encode(language)+"&u="+Uri.encode(tab.url),tab.privateMode)
-    }){Text("Translate")}},dismissButton={TextButton(onClick={open("")}){Text("Cancel")}})
+    if(translate && !home && (dialog=="Translate page" || (tab.offerTranslation && dialog.isEmpty() && !editing))){
+        key(tab,tab.url){TranslatePage(tab,settings){tab.offerTranslation=false;open("")}}
+    }
+
     @Composable fun bar(){
         if(hidden)return
         val swipe=Modifier.pointerInput(tab,group,editing){
@@ -187,12 +189,12 @@ internal fun BrowserChrome(browser:GeckoBrowser,settings:AppSettings,dialog:Stri
                         cursorBrush=SolidColor(colors.primary),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,imeAction=ImeAction.Go),
                         keyboardActions=KeyboardActions(onGo={go(address)}),
                         decorationBox={inner->Box{if(address.isEmpty())Text(if(editing)"Search $engine or type URL" else if(engine=="Google")"Search" else engine,color=colors.onSurfaceVariant,maxLines=1);inner()}})
-                    if(engine=="Google"&&settings.flag("lens",false)&&(home||editing)&&address.isEmpty())IconButton(onClick={go("https://lens.google.com/")}){Icon(Icons.Default.Search,"Google Lens")}
+                    if(engine=="Google"&&!settings.flag("blockTools",false)&&settings.flag("lens",false)&&(home||editing)&&address.isEmpty())IconButton(onClick={go("https://lens.google.com/")}){Icon(Icons.Default.Search,"Google Lens")}
                     if(!home&&!editing)IconButton(onClick={browser.reload()},modifier=Modifier.width(36.dp)){
                         Icon(Icons.Default.Refresh,"Refresh page",Modifier.size(20.dp))
                     }
                     else if(address.isNotBlank()&&address!=tab.url)TextButton(onClick={go(address)},contentPadding=PaddingValues(0.dp),modifier=Modifier.width(48.dp)){Text("Go")}
-                    else if((home||editing)&&settings.flag("voice",true))IconButton(onClick=voice){
+                    else if((home||editing)&&settings.toolEnabled("voice"))IconButton(onClick=voice){
                         Canvas(Modifier.size(22.dp).semantics{contentDescription="Voice search"}){
                             val w=size.width
                             val stroke=androidx.compose.ui.graphics.drawscope.Stroke(w*.085f)
@@ -234,7 +236,8 @@ internal fun BrowserChrome(browser:GeckoBrowser,settings:AppSettings,dialog:Stri
     @Composable fun results(){
         if(editing&&dialog.isEmpty())Box(Modifier.fillMaxSize().background(colors.background).clickable{focus.clearFocus()}){Suggestions(browser,settings,engine,address,{go(it)},{focus.clearFocus()}){field=TextFieldValue(it,androidx.compose.ui.text.TextRange(it.length))}}
     }
-    Column(Modifier.fillMaxSize().background(backdrop)){
+    val stripBottom=settings.choice("tabLocation","Top")=="Bottom"
+    @Composable fun strip(){
         if(!hidden&&settings.flag("tabBar",false)){
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
                 group.forEach{item->
@@ -242,6 +245,9 @@ internal fun BrowserChrome(browser:GeckoBrowser,settings:AppSettings,dialog:Stri
                 }
             }
         }
+    }
+    Column(Modifier.fillMaxSize().background(backdrop)){
+        if(!stripBottom)strip()
         if(!bottom)bar()
         if(dialog=="Find in page"){
             var query by remember{mutableStateOf("")}
@@ -301,6 +307,7 @@ internal fun BrowserChrome(browser:GeckoBrowser,settings:AppSettings,dialog:Stri
             results()
         }
         if(bottom)bar()
+        if(stripBottom)strip()
         if(!hidden&&!editing&&settings.choice("layoutBar","Simple")=="Expanded"){
             Row(Modifier.fillMaxWidth().background(colors.surface),horizontalArrangement=Arrangement.SpaceEvenly){
                 IconButton(onClick={browser.goBack(tab)},enabled=browser.canReturn(tab)){Icon(Icons.Default.ArrowBack,"Back")}
@@ -396,6 +403,12 @@ private fun StartPage(browser:GeckoBrowser,settings:AppSettings,addingShortcut:B
         }else if(privateMode)Text("These tabs are excluded from saved tabs and history. Downloads stay on your device.",color=ink,modifier=Modifier.widthIn(max=420.dp))
         Spacer(Modifier.height(22.dp))
         if(settings.flag("protection_button",true))TextButton(onClick={open("Protection")},modifier=Modifier.lens(26).padding(horizontal=8.dp)){Icon(Icons.Default.Lock,null,Modifier.size(17.dp));Spacer(Modifier.width(8.dp));Text(if(settings.choice("protection","Standard")=="Off")"Protection off" else "You’re protected")}
+        if(!privateMode && settings.flag("continueTabs",false)){
+            val recent=browser.tabs.filter{!it.privateMode && it!==browser.current && validatedUrl(it.url)!=null}
+                .sortedByDescending{it.lastUse}.distinctBy{it.url}.take(4)
+            if(recent.isNotEmpty())Text("Continue browsing",Modifier.fillMaxWidth().padding(8.dp),style=MaterialTheme.typography.titleMedium)
+            recent.forEach{other->Text(other.title.ifBlank{other.url},Modifier.fillMaxWidth().clickable{browser.activate(other)}.padding(12.dp),color=ink,maxLines=1,overflow=TextOverflow.Ellipsis)}
+        }
         if(!privateMode)listOf("history" to "Recently visited","bookmarks" to "Bookmarks").forEach{(key,title)->
             val links=if(settings.flag("home_"+key,false))settings.firstLinks(key,4) else emptyList()
             if(links.isNotEmpty()){
@@ -621,10 +634,10 @@ private fun BrowserMenu(browser:GeckoBrowser,settings:AppSettings,offerDefault:B
                         entry(Icons.Default.Add,"New tab"){browser.newTab();open("")}
                         entry(Icons.Default.Lock,"Private tab"){browser.newTab(privateMode=true);open("")}
                         entry(Icons.Default.Home,"Home"){browser.home();open("")}
-                        entry(Icons.Default.Lock,"Secure DNS")
+
                         if(site){
-                            entry(Icons.Default.Edit,"Translate page")
-                            entry(Icons.Default.List,"Summarize page"){open("Summary")}
+                            if(settings.toolEnabled("translations"))entry(Icons.Default.Edit,"Translate page")
+                            if(settings.toolEnabled("summaries"))entry(Icons.Default.List,"Summarize page"){open("Summary")}
                             entry(Icons.Default.Warning,"Report broken site"){open("Report site")}
                             entry(Icons.Default.Star,"Add to shortcuts"){
                                 settings.save("shortcuts",listOf(tab.url)+settings.values("shortcuts"))
@@ -649,7 +662,7 @@ private fun BrowserMenu(browser:GeckoBrowser,settings:AppSettings,offerDefault:B
                 }
                 Column(Modifier.lens(26,colors.surface,.83f),verticalArrangement=Arrangement.spacedBy(2.dp)){
                     if(!site){
-                        entry(Icons.Default.AccountCircle,"Local profile","Manage history and bookmarks"){open("History")}
+
                         entry(Icons.Default.Edit,"Customize homepage")
                     }
                     entry(Icons.Default.Settings,"Settings")

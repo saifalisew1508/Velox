@@ -3,6 +3,15 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class BrowserRulesTest {
+    @Test fun openingScreenRespectsInactivityBoundary(){
+        val start=1000L
+        val fourHours=14400000L
+        assertFalse(shouldOpenHome("Last tab",start+fourHours,start))
+        assertTrue(shouldOpenHome("Homepage",start,start))
+        assertFalse(shouldOpenHome("After four hours",start-1,start))
+        assertFalse(shouldOpenHome("After four hours",start+fourHours-1,start))
+        assertTrue(shouldOpenHome("After four hours",start+fourHours,start))
+    }
     @Test fun hostOnly(){
         assertTrue(validDnsException("docs.example.org"))
         listOf("",".","bad..site","user@host","a,b","example.org:443","https://host","host/path").forEach{assertFalse(validDnsException(it))}

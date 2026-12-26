@@ -1,7 +1,10 @@
 // In-memory, local extractive preview for the active document.
 if (window === window.top) {
   let previous = "";
-  function highlights() {
+  async function highlights() {
+    try {
+      if (await browser.runtime.sendNativeMessage("downloader",{allowHighlights:true}) !== true) return;
+    } catch { return; }
     const root = document.querySelector("article,main") || document;
     const lines = Array.from(root.querySelectorAll("p")).slice(0,80)
       .filter(p => p.getClientRects().length && !p.closest("form,nav,footer,aside,[contenteditable]"))

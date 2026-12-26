@@ -49,9 +49,11 @@ class AppSettings(context: Context) {
     var restoreTabs:Boolean
         get()=flag("restore_tabs",true)
         set(v){setFlag("restore_tabs",v);if(!v){save("tabs",emptyList());save("gecko_tabs",emptyList());save("gecko_labels",emptyList());save("gecko_times",emptyList())}}
-    var externalApps:Boolean
-        get()=flag("external_apps",false)
-        set(v)=setFlag("external_apps",v)
+    fun linkMode()=choice("linkMode",if(flag("external_apps",false))"Always" else "Never")
+    fun openingScreen()=choice("opening",if(flag("home_start",false))"Homepage" else "Last tab")
+    fun toolEnabled(key:String)=!flag("blockTools",false) && flag(key,true)
+    fun backgrounded(){prefs.edit().putLong("lastBackground",System.currentTimeMillis()).apply()}
+    fun openHome(now:Long)=shouldOpenHome(openingScreen(),now,prefs.getLong("lastBackground",now))
     var searchHistory:Boolean
         get()=flag("search_history",true)
         set(v){setFlag("search_history",v);if(!v)save("searches",emptyList())}
@@ -136,12 +138,12 @@ class AppSettings(context: Context) {
 }
 
 @Composable
-fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(String)->Unit, onClearSites:()->Unit={}, onRestoreTabs:()->Unit={}, onBrowserEngine:(Boolean)->Unit={}, onClearCookies:()->Unit={}, onCookieChange:()->Unit={}) {
+fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(String)->Unit, onClearSites:()->Unit={}, onBrowserEngine:(Boolean)->Unit={}, onClearCookies:()->Unit={}) {
     var locationDialog by remember {mutableStateOf(false)}
     var destination by remember {mutableStateOf(settings.destinationLabel())}
     var wifi by remember { mutableStateOf(settings.wifiOnly) }
     var history by remember { mutableStateOf(settings.historyEnabled) }
-    var cookies by remember { mutableStateOf(settings.cookies) }
+
     val context=androidx.compose.ui.platform.LocalContext.current
     val adBlock=settings.adBlock
     var cosmeticAds by remember{mutableStateOf(settings.cosmeticAds)}
@@ -248,12 +250,13 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                     }
                 }
                 choices("Address bar location","locationBar",listOf("Top","Bottom"))
-                StoredToggle("Show tab bar","Switch tabs directly above the page",settings.flag("tabBar",false)){settings.setFlag("tabBar",it)}
+                StoredToggle("Show tab bar","Switch tabs without opening the tab manager",settings.flag("tabBar",false)){settings.setFlag("tabBar",it)}
+                choices("Tab bar location","tabLocation",listOf("Top","Bottom"))
                 choices("Toolbar layout","layoutBar",listOf("Simple","Expanded"))
-                choices("Toolbar shortcut","actionBar",listOf("New tab","Share","Add bookmark","Translate","Homepage","Back","Summarize page","None"))
+                choices("Toolbar shortcut","actionBar",listOf("New tab","Share","Add bookmark","Translate","Homepage","Back","Summarize page","None").filter{when(it){"Translate"->settings.toolEnabled("translations");"Summarize page"->settings.toolEnabled("summaries");else->true}})
                 HorizontalDivider()
                 Text("Gestures",style=MaterialTheme.typography.titleMedium)
-                listOf("pull" to "Pull to refresh","hideBar" to "Scroll to hide toolbar","swipe" to "Swipe address bar to switch tabs","vertical" to "Swipe toolbar vertically to see tabs","shake" to "Shake to summarize").forEach{(id,title)->
+                listOf("pull" to "Pull to refresh","hideBar" to "Scroll to hide toolbar","swipe" to "Swipe address bar to switch tabs","vertical" to "Swipe toolbar vertically to see tabs").forEach{(id,title)->
                     key(id){StoredToggle(title,"",settings.flag(id,id=="swipe"||id=="vertical")){settings.setFlag(id,it)}}
                 }
             }
@@ -339,9 +342,9 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                             finally{busy=false}
                         }
                     }
-                    LaunchedEffect(profile){count=withContext(Dispatchers.IO){AdBlock.load(context,profile)};if(enabled&&count==0)refresh()}
+                    LaunchedEffect(profile){count=withContext(Dispatchers.IO){AdBlock.load(context,profile)};if(enabled&&count==0&&settings.flag("autoFilters",true))refresh()}
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                        Checkbox(checked=enabled,onCheckedChange={enabled=it;settings.setFilterEnabled(profile,it);if(it&&count==0)refresh()})
+                        Checkbox(checked=enabled,onCheckedChange={enabled=it;settings.setFilterEnabled(profile,it);if(it&&count==0&&settings.flag("autoFilters",true))refresh()})
                         Column(Modifier.weight(1f)){Text(profile.title);Text(profile.description,style=MaterialTheme.typography.bodySmall)}
                     }
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -361,7 +364,7 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                 PreferenceRow("Do not save browsing history","Stops recording visited addresses",!history,{history=!it;settings.historyEnabled=!it;if(it)settings.save("history",emptyList())})
                 StoredToggle("Do not save search history","Stops recording search queries",!settings.searchHistory){settings.searchHistory=!it}
                 TextButton(onClick={settings.save("searches",emptyList());notice="Search history cleared"}){Text("Clear search history")}
-                PreferenceRow("Disable cookies globally","Some websites may stop working",!cookies,{cookies=!it;settings.cookies=!it;onCookieChange()})
+
                 TextButton(onClick={settings.save("history",emptyList());notice="Browsing history cleared"}) {Text("Clear browsing history")}
                 TextButton(onClick={CookieManager.getInstance().removeAllCookies { notice="Cookies cleared" };CookieManager.getInstance().flush();onClearCookies()}) {Text("Clear cookies")}
                 TextButton(onClick={onClearSites();notice="Site data, cache and open tabs cleared"}){Text("Clear all sites")}

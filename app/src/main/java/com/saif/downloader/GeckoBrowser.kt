@@ -36,7 +36,12 @@ internal fun socialPage(url:String):Boolean{
 private const val MEDIA_EXTENSION="media-bridge@android-downloader.local"
 internal object GeckoHost {
     private var runtime:GeckoRuntime?=null
-    fun get(context:Context):GeckoRuntime=runtime?:GeckoRuntime.create(context.applicationContext).also{runtime=it}
+    fun get(context:Context):GeckoRuntime{
+        runtime?.let{return it}
+        val builder=GeckoRuntimeSettings.Builder()
+        if(AppSettings(context).flag("siteIsolation",false))builder.fissionEnabled(true)
+        return GeckoRuntime.create(context.applicationContext,builder.build()).also{runtime=it}
+    }
 }
 
 class GeckoTab(val session:GeckoSession, initial:String, val privateMode:Boolean){
@@ -70,6 +75,9 @@ class GeckoTab(val session:GeckoSession, initial:String, val privateMode:Boolean
     var deferredLoad=false
     var pageTitle by mutableStateOf("")
     var pagePoster by mutableStateOf<String?>(null)
+    var sourceLanguage by mutableStateOf("")
+    var offeredUrl=""
+    var offerTranslation by mutableStateOf(false)
     var highlights by mutableStateOf("")
 }
 
@@ -117,7 +125,7 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
         }catch(_:IllegalArgumentException){
             // A malformed saved custom URL must not force a silent plaintext fallback.
             applyDns("https://invalid.invalid/dns-query","Max",emptyList())
-            android.widget.Toast.makeText(context,"Invalid saved DNS. Choose a provider in Security and privacy.",1).show()
+            android.widget.Toast.makeText(context,"Invalid saved DNS. Choose a provider in Privacy and security.",1).show()
         }
         applyPreferences()
         val urls=if(settings.restoreTabs)settings.values("gecko_tabs").filter{validatedUrl(it)!=null}.take(20)else emptyList()
@@ -136,7 +144,7 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
         if(tabs.isEmpty())newTab()
         selected=0
         if(settings.flag("private_start",false))newTab(privateMode=true)
-        else if(urls.isNotEmpty()&&settings.flag("home_start",false))newTab()
+        else if(urls.isNotEmpty()&&settings.openHome(now)&&tabs.size<20)newTab()
         initializing=false
         if(!current.privateMode)warmIcons(context.applicationContext,fileScope)
         controller.list().accept({addons.update(it.orEmpty())},{})
@@ -172,6 +180,12 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
         })
     }
     fun applyPreferences(){
+        val offer=settings.toolEnabled("translations") && settings.flag("offerTranslation",false)
+        runtime.settings.setTranslationsOfferPopup(offer)
+        tabs.forEach{
+            if(!offer)it.offerTranslation=false
+            if(!settings.toolEnabled("summaries"))it.highlights=""
+        }
         applyAppearance()
         val protection=settings.choice("protection","Standard")
         runtime.settings.contentBlocking.setAntiTracking(when(protection){
@@ -267,7 +281,8 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
                 if(tab.url.isBlank())return null
                 if(message.optBoolean("preloadAllowed"))return GeckoResult.fromValue<Any>(
                     !tab.privateMode && tab===tabs.getOrNull(selected) && page==tab.url && settings.flag("preload",true))
-                if(message.has("highlights")&&page==tab.url){tab.highlights=message.optString("highlights").take(1400);return null}
+                if(message.optBoolean("allowHighlights"))return GeckoResult.fromValue<Any>(page==tab.url && settings.toolEnabled("summaries"))
+                if(message.has("highlights")&&page==tab.url&&settings.toolEnabled("summaries")){tab.highlights=message.optString("highlights").take(1400);return null}
                 if(message.has("pageTitle")){
                     if(page.substringBefore("#")==tab.url.substringBefore("#") && message.optString("pageUrl").substringBefore("#")==page.substringBefore("#")){
                         tab.favicon=validatedUrl(message.optString("pageIcon"))
@@ -346,6 +361,12 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
         session.settings.setUseTrackingProtection(settings.choice("protection","Standard")!="Off")
         val tab=GeckoTab(session,url,privateMode)
         (context as? MainActivity)?.let{ session.permissionDelegate=GeckoAccess(it.siteAccess,tab){!closed && tabs.getOrNull(selected)===tab} }
+        tab.observeTranslations(settings)
+        if(settings.flag("desktopDefault",false)){
+            tab.desktop=true
+            session.settings.userAgentMode=GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+            session.settings.viewportMode=GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+        }
         tab.openerKey=opener
         tab.surface=TabSurface.initial(url,fromWindow)
         tab.deferredLoad=initializing && tabs.isNotEmpty() && url.isNotBlank()
@@ -382,6 +403,13 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
             }
         }
         session.navigationDelegate=object:GeckoSession.NavigationDelegate{
+            override fun onLoadRequest(session:GeckoSession,request:GeckoSession.NavigationDelegate.LoadRequest):GeckoResult<AllowOrDeny>?{
+                val target=Uri.parse(request.uri)
+                if(!isAppLink(target))return null
+                if(!closed && tab===tabs.getOrNull(selected) && request.hasUserGesture && !request.isRedirect)
+                    openAppLink(context,settings,target,privateMode)
+                return GeckoResult.fromValue(AllowOrDeny.DENY)
+            }
             override fun onNewSession(session:GeckoSession,uri:String):GeckoResult<GeckoSession>?{
                 if(closed||tab!==tabs.getOrNull(selected))return null
                 if(uri.isNotBlank()&&uri!="about:blank"&&validatedUrl(uri)==null)return null
@@ -394,7 +422,7 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
                 tab.surface=tab.surface.location(url)
                 if(url==null)return
                 val next=url.takeUnless{it.equals("about:blank",true)}.orEmpty()
-                if(tab.url!=next){tab.favicon=null;tab.pageTitle="";tab.pagePoster=null;tab.title="";tab.highlights="";tab.hideToolbar=false;tab.scrolled=0;if(tab.url.substringBefore('#')!=next.substringBefore('#'))tab.previewImage=null;tab.resetFeed();tab.sources.clear();tab.cache.clear();tab.generation++}
+                if(tab.url!=next){tab.offerTranslation=false;tab.sourceLanguage="";tab.favicon=null;tab.pageTitle="";tab.pagePoster=null;tab.title="";tab.highlights="";tab.hideToolbar=false;tab.scrolled=0;if(tab.url.substringBefore('#')!=next.substringBefore('#'))tab.previewImage=null;tab.resetFeed();tab.sources.clear();tab.cache.clear();tab.generation++}
                 tab.url=next
                 if(next.isBlank())return
                 if(!privateMode&&settings.recordVisit(next))settings.save("history",listOf(next)+settings.values("history"))
@@ -440,7 +468,7 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
         val target=validatedUrl(input)?: (if(!input.contains(' ')&&input.contains('.'))validatedUrl("https://"+input)else null)?: settings.searchUrl(engine,input)
         if(!current.privateMode&&settings.searchHistory&&target==settings.searchUrl(engine,input))settings.save("searches",listOf(input)+settings.values("searches"))
         current.surface=TabSurface.WEB
-        current.favicon=null;current.waitingForBridge=false;current.hideToolbar=false;current.highlights="";current.scrolled=0;current.previewImage=null;current.resetFeed();current.sources.clear();current.cache.clear();current.generation++;current.pageTitle="";current.pagePoster=null;current.title="";current.url=target;current.session.loadUri(target);persist()
+        current.offerTranslation=false;current.sourceLanguage="";current.favicon=null;current.waitingForBridge=false;current.hideToolbar=false;current.highlights="";current.scrolled=0;current.previewImage=null;current.resetFeed();current.sources.clear();current.cache.clear();current.generation++;current.pageTitle="";current.pagePoster=null;current.title="";current.url=target;current.session.loadUri(target);persist()
     }
     private fun destination(tab:GeckoTab)=backTarget(tab.back,tab.openerKey,tab.privateMode,
         tabs.map{it.previewKey to it.privateMode})
@@ -613,7 +641,7 @@ fun GeckoBrowserPanel(browser:GeckoBrowser,settings:AppSettings,onPage:(String)-
             "Tab settings"->{browser.startSection="Tabs";onSettings()}
             "Customize homepage"->{browser.startSection="Homepage";onSettings()}
             "Protection settings"->{browser.startSection="Enhanced Tracking Protection";onSettings()}
-            "Passwords"->{browser.startSection="Passwords";onSettings()}
+            "Passwords"->{browser.startSection="Passwords and Autofill";onSettings()}
             "Quit"->onQuit()
             "Downloads","Files"->onPage(action)
             "Legacy browser"->onLegacy()
@@ -622,7 +650,6 @@ fun GeckoBrowserPanel(browser:GeckoBrowser,settings:AppSettings,onPage:(String)-
         }
     })
     browser.attachment?.let{SiteDownload(browser,it){onPage("Downloads")}}
-    if(dialog=="Secure DNS")GeckoDnsDialog(browser,settings){dialog=""}
     if(dialog=="Protection")ModalBottomSheet(onDismissRequest={dialog=""}){
         Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally){
             coil.compose.AsyncImage(R.drawable.velox,null,Modifier.size(54.dp))

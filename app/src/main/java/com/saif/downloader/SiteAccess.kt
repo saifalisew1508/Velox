@@ -43,6 +43,37 @@ internal class SiteAccess(private val activity:MainActivity){
         try{launcher.launch(request.distinct().toTypedArray())}
         catch(_:RuntimeException){pending=null;done(false)}
     }
+    fun content(tab:GeckoTab,perm:Delegate.ContentPermission,valid:()->Boolean):GeckoResult<Int>?{
+        val allow=Delegate.ContentPermission.VALUE_ALLOW
+        val deny=Delegate.ContentPermission.VALUE_DENY
+        val kind=perm.permission
+        if(kind==Delegate.PERMISSION_AUTOPLAY_AUDIBLE || kind==Delegate.PERMISSION_AUTOPLAY_INAUDIBLE){
+            return when(settings.choice("autoplay","Browser default")){
+                "Allow audio and video"->GeckoResult.fromValue(allow)
+                "Block audio and video"->GeckoResult.fromValue(deny)
+                "Block audio"->GeckoResult.fromValue(if(kind==Delegate.PERMISSION_AUTOPLAY_AUDIBLE)deny else allow)
+                else->null
+            }
+        }
+        val name=webPermissions[kind]?:return null
+        val origin=secureOrigin(perm.uri)
+        val embedded=secureOrigin(perm.thirdPartyOrigin)
+        if(!settings.flag("ask"+name,false)||origin==null||origin!=secureOrigin(tab.url)||
+            (kind==Delegate.PERMISSION_STORAGE_ACCESS && (embedded==null || !settings.cookies)) ||
+            asking||pending!=null||!usable()||!valid())return GeckoResult.fromValue(deny)
+        val result=GeckoResult<Int>()
+        asking=true
+        fun finish(accepted:Boolean){
+            asking=false
+            result.complete(if(accepted && usable() && valid() && settings.flag("ask"+name,false))allow else deny)
+        }
+        AlertDialog.Builder(activity).setTitle("Allow "+name+"?")
+            .setMessage(listOfNotNull(origin,embedded).joinToString(" → "))
+            .setNegativeButton("Block"){_,_->finish(false)}
+            .setPositiveButton("Allow"){_,_->finish(true)}
+            .setOnCancelListener{finish(false)}.show()
+        return result
+    }
     fun prompt(page:String?,requester:String?,keys:List<String>,valid:()->Boolean,done:(Boolean)->Unit){
         val origin=secureOrigin(requester)
         if(origin==null||origin!=secureOrigin(page)||asking||pending!=null||!usable()||!valid()||
@@ -56,6 +87,15 @@ internal class SiteAccess(private val activity:MainActivity){
     }
 }
 
+internal val webPermissions=mapOf(
+    Delegate.PERMISSION_PERSISTENT_STORAGE to "Persistent storage",
+    Delegate.PERMISSION_STORAGE_ACCESS to "Cross-site cookies",
+    Delegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS to "DRM-controlled content",
+    Delegate.PERMISSION_XR to "Device apps and services (XR)",
+    Delegate.PERMISSION_LOCAL_DEVICE_ACCESS to "Local device access",
+    Delegate.PERMISSION_LOCAL_NETWORK_ACCESS to "Local network devices"
+)
+
 internal class GeckoAccess(private val access:SiteAccess,private val tab:GeckoTab,private val active:()->Boolean):Delegate{
     private fun guard():()->Boolean{
         val generation=tab.generation
@@ -65,7 +105,7 @@ internal class GeckoAccess(private val access:SiteAccess,private val tab:GeckoTa
         access.device(permissions?.toList().orEmpty(),guard()){if(it)callback.grant() else callback.reject()}
     }
     override fun onContentPermissionRequest(session:GeckoSession,perm:Delegate.ContentPermission):GeckoResult<Int>?{
-        if(perm.permission!=Delegate.PERMISSION_GEOLOCATION)return null
+        if(perm.permission!=Delegate.PERMISSION_GEOLOCATION)return access.content(tab,perm,guard())
         val result=GeckoResult<Int>()
         access.prompt(tab.url,perm.uri,listOf(ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION),guard()){
             result.complete(if(it)Delegate.ContentPermission.VALUE_ALLOW else Delegate.ContentPermission.VALUE_DENY)

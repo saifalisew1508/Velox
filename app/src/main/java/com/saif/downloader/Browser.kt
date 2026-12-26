@@ -136,8 +136,8 @@ class BrowserSession(private val context:Context,private val settings:AppSetting
             webViewClient=object:WebViewClient(){
                 override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
                     if(request.url.scheme in listOf("https","http"))return false
-                    if(this@BrowserSession.settings.externalApps&&request.isForMainFrame&&request.hasGesture()&&request.url.scheme in listOf("mailto","tel","sms","geo","market"))
-                        runCatching{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,request.url))}
+                    if(request.isForMainFrame && request.hasGesture() && !request.isRedirect && isAppLink(request.url))
+                        openAppLink(context,this@BrowserSession.settings,request.url,false)
                     return true
                 }
                 override fun onPageStarted(view:WebView,url:String,favicon:Bitmap?){

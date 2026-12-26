@@ -58,6 +58,26 @@ class MainActivity : ComponentActivity() {
     private val requests=Channel<Unit>(Channel.CONFLATED)
 
     private var externalPage by mutableStateOf("")
+    private var privateShortcut by mutableStateOf(false)
+    private var locked by mutableStateOf(false)
+    private var resumeHome by mutableStateOf(false)
+    override fun onStart(){
+        super.onStart()
+        val settings=AppSettings(this)
+        if(hasStarted && settings.openingScreen()=="After four hours" && settings.openHome(System.currentTimeMillis()))resumeHome=true
+        hasStarted=true
+    }
+    private var hasStarted=false
+    private var hasPrivateTabs:()->Boolean={false}
+    private val unlock=registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()){
+        if(it.resultCode==android.app.Activity.RESULT_OK)locked=false
+    }
+    override fun onStop(){
+        val prefs=AppSettings(this)
+        prefs.backgrounded()
+        if(hasPrivateTabs() && prefs.flag("privateLock",false))locked=true
+        super.onStop()
+    }
     private var widgetSearch by mutableStateOf(false)
     private var incoming by mutableStateOf("")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,12 +89,40 @@ class MainActivity : ComponentActivity() {
             val settings = remember { AppSettings(this) }
             val theme=settings.theme
             var page by rememberSaveable { mutableStateOf("Browser") }
-            androidx.compose.runtime.SideEffect{siteAccess.browsing=page=="Browser"}
+            androidx.compose.runtime.SideEffect{siteAccess.browsing=!locked && page=="Browser"}
             var pendingDownload by rememberSaveable { mutableStateOf("") }
             val browser = remember { BrowserSession(this, settings) }
             var geckoEnabled by remember { mutableStateOf(settings.geckoEnabled) }
             val gecko=remember { lazy { GeckoBrowser(this,settings) } }
-            LaunchedEffect(externalPage){
+            DisposableEffect(gecko){
+                hasPrivateTabs={gecko.isInitialized() && gecko.value.tabs.any{it.privateMode}}
+                onDispose{hasPrivateTabs={false};if(gecko.isInitialized())gecko.value.close()}
+            }
+            LaunchedEffect(resumeHome,locked){
+                if(!locked && resumeHome){
+                    resumeHome=false
+                    if(page=="Browser" && geckoEnabled && !privateShortcut && !widgetSearch && externalPage.isEmpty() && incoming.isEmpty()){
+                        val b=gecko.value
+                        if(!b.current.privateMode && b.current.url.isNotEmpty()){
+                            val home=b.tabs.firstOrNull{!it.privateMode && it.surface==TabSurface.HOME}
+                            if(home!=null)b.activate(home) else if(b.tabs.count{!it.privateMode}<20)b.newTab()
+                        }
+                    }
+                }
+            }
+            LaunchedEffect(privateShortcut,locked){
+                if(locked)return@LaunchedEffect
+                if(privateShortcut){
+                    page="Browser";geckoEnabled=true
+                    val b=gecko.value
+                    val existing=b.tabs.firstOrNull{it.privateMode && it.url.isBlank()}
+                    if(existing!=null)b.activate(existing) else b.newTab(privateMode=true)
+                    if(b.current.privateMode && b.current.url.isBlank())b.focusAddress=true
+                    privateShortcut=false
+                }
+            }
+            LaunchedEffect(externalPage,locked){
+                if(locked)return@LaunchedEffect
                 if(externalPage.isNotBlank()){
                     page="Browser";geckoEnabled=true
                     val b=gecko.value
@@ -86,13 +134,13 @@ class MainActivity : ComponentActivity() {
                     externalPage=""
                 }
             }
-            LaunchedEffect(widgetSearch){if(widgetSearch){
+            LaunchedEffect(widgetSearch,locked){if(widgetSearch && !locked){
                 page="Browser";geckoEnabled=true
                 val b=gecko.value
                 if(b.current.url.isNotEmpty()&&b.tabs.count{it.privateMode==b.current.privateMode}<20)b.newTab(privateMode=b.current.privateMode)
                 b.focusAddress=true;widgetSearch=false
             }}
-            DisposableEffect(Unit){onDispose{if(gecko.isInitialized())gecko.value.close()}}
+
             val appScope=rememberCoroutineScope()
             fun queue(link:String,title:String?=null,request:MediaRequestContext=MediaRequestContext(),direct:MediaLinkResult?=null){
                 if(title==null&&direct?.playerFile!=true&&mediaSuffix(link) !in setOf("m3u8","mpd")&&offerManager(link))return
@@ -115,7 +163,7 @@ class MainActivity : ComponentActivity() {
                     FilterProfile.entries.forEach { profile ->
                         if(!settings.adBlock||!settings.filterEnabled(profile))return@forEach
                         val count=AdBlock.load(this@MainActivity,profile)
-                        if(settings.adBlock&&settings.filterEnabled(profile)&&count==0)
+                        if(settings.adBlock&&settings.filterEnabled(profile)&&count==0&&settings.flag("autoFilters",true))
                             runCatching{AdBlock.refresh(this@MainActivity,profile)}
                     }
                 }
@@ -166,12 +214,33 @@ class MainActivity : ComponentActivity() {
                 if(gecko.isInitialized())gecko.value.applyAppearance()
             }
             val dark = when(theme) { "Light" -> false; "Dark" -> true; else -> isSystemInDarkTheme() }
-            LaunchedEffect(incoming) {
+            LaunchedEffect(incoming,locked) {
+                if(locked)return@LaunchedEffect
                 if(incoming.isNotBlank()){
                     if(socialPage(incoming))externalPage=incoming
                     else {pendingDownload=incoming;page="Downloads"}
                     incoming=""
                 }
+            }
+            if(locked){
+                BackHandler{moveTaskToBack(true)}
+                MaterialTheme{
+                    Surface(Modifier.fillMaxSize()){
+                        Column(Modifier.safeDrawingPadding().padding(24.dp),verticalArrangement=Arrangement.Center,
+                            horizontalAlignment=Alignment.CenterHorizontally){
+                            Text("Private tabs locked",style=MaterialTheme.typography.headlineSmall)
+                            Button(onClick={
+                                val manager=getSystemService(android.app.KeyguardManager::class.java)
+                                val prompt=manager.createConfirmDeviceCredentialIntent("Unlock Velox","Access private tabs")
+                                if(prompt!=null)runCatching{unlock.launch(prompt)}.onFailure{
+                                    Toast.makeText(this@MainActivity,"Unable to open device lock",1).show()
+                                }else Toast.makeText(this@MainActivity,"Device lock unavailable. Close Velox to discard private tabs.",1).show()
+                            }){Text("Unlock")}
+                            TextButton(onClick={finishAndRemoveTask()}){Text("Close Velox and discard private tabs")}
+                        }
+                    }
+                }
+                return@setContent
             }
             SideEffect {
                 androidx.core.view.WindowCompat.getInsetsController(window,window.decorView).apply {
@@ -211,8 +280,8 @@ class MainActivity : ComponentActivity() {
                                 "Browser" -> if(geckoEnabled)GeckoBrowserPanel(gecko.value,settings,onPage={page=it},onQuit={gecko.value.quit{finishAndRemoveTask()}},onSettings={page="Settings"},onLegacy={settings.geckoEnabled=false;geckoEnabled=false},onVerifiedDownload={media->queue(media.transferUrl(),direct=media)},onStream={link,title,request->queue(link,title,request)})else BrowserPanel(browser,onDownloads={page="Downloads"},onDownload={queue(it)},onStream={link,title,request->queue(link,title,request)},onSettings={page="Settings"},onVerifiedDownload={media->queue(media.transferUrl(),direct=media)})
                                 "Downloads" -> Box(Modifier.padding(horizontal=12.dp)){Downloads(engine,pendingDownload,{pendingDownload=""},false)}
                                 "Files" -> Box(Modifier.padding(horizontal=12.dp)){Downloads(engine,"",{},true)}
-                                else -> BrowserPreferences(settings,theme,gecko.value,{page="Browser"}, {browser.clearSites();gecko.value.clearSites()}){section->
-                                    SettingsPanel(section,settings,theme,onTheme={settings.theme=it},onClearSites={browser.clearSites();if(gecko.isInitialized())gecko.value.clearSites()},onRestoreTabs={browser.persistTabs();if(gecko.isInitialized())gecko.value.persist()},onBrowserEngine={geckoEnabled=it},onClearCookies={if(gecko.isInitialized())gecko.value.clearCookies()},onCookieChange={if(gecko.isInitialized())gecko.value.applyCookies()})}
+                                else -> BrowserPreferences(settings,theme,gecko.value,{page="Browser"}){section->
+                                    SettingsPanel(section,settings,theme,onTheme={settings.theme=it},onClearSites={browser.clearSites();if(gecko.isInitialized())gecko.value.clearSites()},onBrowserEngine={geckoEnabled=it},onClearCookies={if(gecko.isInitialized())gecko.value.clearCookies()})}
                             }
                         }
                     }
@@ -230,6 +299,7 @@ class MainActivity : ComponentActivity() {
             externalPage=validatedUrl(intent.dataString.orEmpty()).orEmpty()
             intent.action=null
         }
+        if(intent?.action==PRIVATE_SHORTCUT){privateShortcut=true;intent.action=null}
         if(intent?.action==Intent.ACTION_SEARCH){widgetSearch=true;intent.action=null}
         if (intent?.action == Intent.ACTION_SEND) {
             intent.action=null
