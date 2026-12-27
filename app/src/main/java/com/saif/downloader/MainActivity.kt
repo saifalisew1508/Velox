@@ -195,13 +195,25 @@ class MainActivity : ComponentActivity() {
                     requests.trySend(Unit)
                 }
             }
-            LaunchedEffect(engine){
-                this@MainActivity.repeatOnLifecycle(Lifecycle.State.STARTED){
-                    while(true){
-                        val snapshot=withContext(Dispatchers.IO){runCatching{engine.list()}.getOrNull()}
-                        if(snapshot!=null)transfersFlow.value=snapshot
-                        if(snapshot!=null&&snapshot.none{it.active&&!(it.stream&&it.pausedStream)})requests.receive()
-                        else withTimeoutOrNull(1000L){requests.receive()}
+            LaunchedEffect(engine) {
+                this@MainActivity.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    launch(Dispatchers.IO) {
+                        TransferDatabase.get(applicationContext).invalidationTracker
+                            .createFlow("transfers")
+                            .collect {
+                                requests.trySend(Unit)
+                                // Coalesce bursts of segment completions into one UI refresh.
+                                kotlinx.coroutines.delay(250)
+                            }
+                    }
+                    while (true) {
+                        val snapshot = withContext(Dispatchers.IO) { runCatching { engine.list() }.getOrNull() }
+                        if (snapshot != null) transfersFlow.value = snapshot
+                        // Room notifies us about worker writes. Only system downloads
+                        // and stale speed readings need another timed sample.
+                        if (snapshot == null || snapshot.any { (it.id >= 0 && it.active) || it.speed > 0 }) {
+                            withTimeoutOrNull(1000L) { requests.receive() }
+                        } else requests.receive()
                     }
                 }
             }

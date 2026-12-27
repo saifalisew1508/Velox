@@ -99,9 +99,9 @@ class DownloadEngine(private val context: Context) {
                 if(title>=0)cursor.getString(title)?.let{names.add(it)}
             }
         }
-        streams.list().forEach{entry->
-            val uri=streams.get(entry.id)?.optString("output")?.takeIf{it.isNotEmpty()}?.let(Uri::parse)
-            if(uri?.authority=="media")uri.lastPathSegment?.toLongOrNull()?.let{existing.add(it)}
+        streams.savedOutputs().forEach { output ->
+            val uri = Uri.parse(output)
+            if (uri.authority == "media") uri.lastPathSegment?.toLongOrNull()?.let { existing.add(it) }
         }
         val collection=android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val columns=arrayOf("_id","_display_name","mime_type","_size","owner_package_name","relative_path","is_pending")

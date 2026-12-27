@@ -48,6 +48,9 @@ public abstract class TransferDatabase extends RoomDatabase {
         @Query("SELECT * FROM transfers ORDER BY id")
         public abstract List<Job> all();
 
+        @Query("SELECT output FROM transfers WHERE output IS NOT NULL")
+        public abstract List<String> outputs();
+
         @Insert(onConflict = OnConflictStrategy.REPLACE)
         public abstract void save(Job job);
 

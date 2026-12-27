@@ -134,6 +134,12 @@ class StreamStore(private val context: Context) {
 
     private val cachedRows = mutableMapOf<Long, Snapshot>()
 
+    internal fun savedOutputs(): List<String> = synchronized(lock) {
+        migration.run()
+        val pending = migration.lockedIds().mapNotNull { migration.locked(it)?.optString("output") }
+        jobs.outputs() + pending
+    }
+
     fun list(): List<Transfer> = synchronized(lock) {
         migration.run()
         val rows = jobs.all()
