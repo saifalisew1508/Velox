@@ -2,7 +2,6 @@ package com.saif.downloader
 
 import android.net.Uri
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.*
@@ -13,7 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
@@ -190,26 +188,33 @@ internal fun TabGrid(
                     else if (privateMode) "No private tabs" else "No open tabs",
                     Modifier.padding(24.dp),
                 )
+            val canMove = filter.isEmpty() && visible.size > 1
+            val motion = LocalMotion.current.enabled
             key(privateMode) {
-                LazyVerticalGrid(
-                    if (list) GridCells.Fixed(1) else GridCells.Adaptive(148.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    contentPadding = PaddingValues(16.dp),
-                ) {
+                TabGridLayout(list, visible, canMove, browser::moveTab) { drag ->
                     items(visible, key = { it.previewKey }) { item ->
                         val active = item == browser.current
+                        val placement = if (motion) Modifier.animateItem() else Modifier
+                        val actions = if (canMove) {
+                            Modifier.reorderActions(item, visible, browser::moveTab)
+                        } else Modifier
                         Surface(
                             onClick = {
                                 browser.activate(item)
                                 close()
                             },
                             modifier =
-                                Modifier.sideDismiss {
+                                placement.then(actions).graphicsLayer {
+                                    alpha = if (drag.source === item) .55f else 1f
+                                }.sideDismiss {
                                     browser.closeTab(browser.tabs.indexOf(item), true)
                                 },
                             shape = RoundedCornerShape(16.dp),
-                            border = if (active) BorderStroke(3.dp, colors.primary) else null,
+                            border = when {
+                                drag.target === item -> BorderStroke(4.dp, colors.tertiary)
+                                active -> BorderStroke(3.dp, colors.primary)
+                                else -> null
+                            },
                             color = colors.surface,
                             shadowElevation = 2.dp,
                         ) {
@@ -399,30 +404,10 @@ internal fun takeTabPreview(
                                     serial == tab.snapshotSerial
                             )
                                 tab.previewImage = thumb
-                            }
+                        }
                     }
                 },
                 { /* Keep the placeholder if Gecko cannot capture a frame. */ },
             )
     }
-}
-
-@Composable
-private fun Modifier.sideDismiss(dismiss: () -> Unit): Modifier {
-    var offset by remember { mutableFloatStateOf(0f) }
-    val trigger by rememberUpdatedState(dismiss)
-    return graphicsLayer { translationX = offset }
-        .pointerInput(Unit) {
-            detectHorizontalDragGestures(
-                onDragCancel = { offset = 0f },
-                onDragEnd = {
-                    val close = shouldDismiss(offset, size.width)
-                    offset = 0f
-                    if (close) trigger()
-                },
-            ) { change, dx ->
-                change.consume()
-                offset += dx
-            }
-        }
 }
