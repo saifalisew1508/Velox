@@ -62,7 +62,7 @@ internal object Attachments {
                         val now=android.os.SystemClock.elapsedRealtime()
                         if(now-last>=750){
                             last=now
-                            store.update(id){it.put("bytes",count)}
+                            store.progress(id, record.getString("work"), count)
                         }
                     }
                 }

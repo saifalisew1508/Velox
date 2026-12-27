@@ -117,7 +117,7 @@ internal object PlayerFiles {
                         val now=android.os.SystemClock.elapsedRealtime()
                         if(now-last>850){
                             last=now
-                            store.update(id){it.put("bytes",n)}
+                            store.progress(id, record.getString("work"), n)
                         }
                     }
                 }

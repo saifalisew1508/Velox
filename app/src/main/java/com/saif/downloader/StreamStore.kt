@@ -4,6 +4,7 @@ import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import androidx.work.*
+import com.saif.downloader.TransferDatabase.Job
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
@@ -42,9 +43,13 @@ internal fun JSONObject.pauseForSystemStop(workId: String, reason: Int, startDen
 }
 
 internal class TransferStillClosing : IllegalStateException()
+internal class TransferImportPending : IllegalStateException()
 
 class StreamStore(private val context: Context) {
-    private val prefs=context.getSharedPreferences("stream_jobs",Context.MODE_PRIVATE)
+    private val jobs by lazy { TransferDatabase.get(context).jobs() }
+    private val migration by lazy {
+        TransferImport(context.getSharedPreferences("stream_jobs", Context.MODE_PRIVATE), jobs, secrets)
+    }
     companion object {
         private val lock = Any()
         private val secrets = TransferSecrets()
@@ -55,6 +60,7 @@ class StreamStore(private val context: Context) {
     // must not open the network or touch a destination after Pause/Resume.
     internal fun begin(id: Long, workId: String, control: TransferControl): JSONObject? = synchronized(lock) {
         val job = get(id) ?: return@synchronized null
+        if (job.optBoolean("sourceLocked") && migration.locked(id) != null) throw TransferImportPending()
         if (!job.runnableBy(workId)) return@synchronized null
         if (workId in active) throw TransferStillClosing()
         if (job.optBoolean("pause")) {
@@ -73,75 +79,113 @@ class StreamStore(private val context: Context) {
         job.pauseForSystemStop(workId, reason, startDenied)
         if (job.optInt("status") == DownloadManager.STATUS_PAUSED) check(put(id, job))
     }
-    // Called on first read of a legacy row, including worker redelivery before
-    // the UI opens. Never replace the previous row if encryption fails.
-    private fun readRecord(id: Long, raw: String): JSONObject {
-        val saved = JSONObject(raw)
+    private fun readRecord(row: Job): JSONObject {
+        val saved = row.protectedRecord()
         return try {
-            if (secrets.legacy(saved)) {
-                val converted = secrets.encode(id, saved)
-                check(prefs.edit().putString(id.toString(), converted).commit())
-                secrets.decode(id, JSONObject(converted))
-            } else secrets.decode(id, saved)
+            secrets.decode(row.id, saved)
         } catch (_: Exception) {
-            // The output URI and progress are still usable without the source.
-            // Keep the original ciphertext for recovery, never write a blank URL.
-            val visible = JSONObject(raw)
-            if (visible.runnableBy(visible.optString("work"))) {
-                visible.markPaused("Download key unavailable. Unlock the device and resume.")
-                if (!secrets.legacy(visible)) prefs.edit().putString(id.toString(), visible.toString()).commit()
+            // Do not re-encode a locked request. Pause only the scheduling fields
+            // and leave both the destination and the original envelope intact.
+            if (saved.runnableBy(saved.optString("work"))) {
+                saved.markPaused(LOCKED_SOURCE)
+                row.pause = false
+                row.status = DownloadManager.STATUS_PAUSED
+                row.detail = LOCKED_SOURCE
+                jobs.save(row)
             }
-            for (key in listOf("url", "audioTrack", "referer", "userAgent", "dashKey", "validator")) visible.remove(key)
-            visible.put("sourceLocked", true)
+            secrets.hideRequest(saved)
+            saved
         }
     }
 
     fun get(id: Long): JSONObject? = synchronized(lock) {
-        prefs.getString(id.toString(), null)?.let { readRecord(id, it) }
+        migration.run()
+        jobs.read(id)?.let(::readRecord) ?: migration.locked(id)
     }
 
     fun put(id: Long, record: JSONObject): Boolean = synchronized(lock) {
-        check(!record.optBoolean("sourceLocked")) { "Download key unavailable. Unlock the device and retry." }
-        val encoded = secrets.encode(id, record)
+        migration.run()
+        check(migration.locked(id) == null) { LOCKED_SOURCE }
+        jobs.save(secrets.toRow(id, record))
         if (record.optBoolean("private") && record.optInt("status") == DownloadManager.STATUS_SUCCESSFUL) {
             LiveTransfers.links.remove(id)
             PlayerFiles.pending.remove(id)
         }
-        prefs.edit().putString(id.toString(), encoded).commit()
+        true
     }
-    fun update(id:Long,block:(JSONObject)->Unit)=synchronized(lock){
-        val record=get(id)?:return@synchronized
-        block(record);put(id,record)
+
+    fun update(id: Long, block: (JSONObject) -> Unit) = synchronized(lock) {
+        val record = get(id) ?: return@synchronized
+        block(record)
+        put(id, record)
     }
-    private val cachedRows=mutableMapOf<Long,Pair<String,Transfer>>()
-    fun list():List<Transfer> = synchronized(lock) {
-        val data=prefs.all
-        cachedRows.keys.removeAll{it.toString() !in data}
-        data.mapNotNull{(key,raw)->
-            val id=key.toLongOrNull()?:return@mapNotNull null
-            if(raw !is String)return@mapNotNull null
-            cachedRows[id]?.takeIf{it.first==raw}?.let{return@mapNotNull it.second}
-            val j = readRecord(id, raw)
-            // Process death between storing a pause request and closing its worker.
-            if (j.optBoolean("pause") && j.optString("work") !in active && j.runnableBy(j.optString("work"))) {
-                j.markPaused()
-                check(put(id, j))
+
+    internal fun progress(id: Long, work: String, bytes: Long) = synchronized(lock) {
+        // A late write must not revive a removed job or modify its replacement.
+        jobs.progress(id, work, DownloadManager.STATUS_RUNNING, bytes)
+    }
+
+    private data class Snapshot(val row: Job, val transfer: Transfer) {
+        fun matches(other: Job) = !row.pause && row.status == other.status && row.work == other.work &&
+            row.pause == other.pause && row.bytes == other.bytes && row.total == other.total &&
+            row.nextSegment == other.nextSegment && row.detail == other.detail &&
+            row.output == other.output && row.payload == other.payload
+    }
+
+    private val cachedRows = mutableMapOf<Long, Snapshot>()
+
+    fun list(): List<Transfer> = synchronized(lock) {
+        migration.run()
+        val rows = jobs.all()
+        val present = rows.mapTo(mutableSetOf()) { it.id }
+        cachedRows.keys.retainAll(present)
+        val transfers = rows.mapTo(mutableListOf()) { row ->
+            val id = row.id
+            val cached = cachedRows[id]
+            if (cached != null && cached.matches(row)) return@mapTo cached.transfer
+            val job = readRecord(row)
+            val work = job.optString("work")
+            // The process may have died between requesting a pause and closing the socket.
+            if (job.optBoolean("pause") && work !in active && job.runnableBy(work)) {
+                job.markPaused()
+                put(id, job)
             }
-            val hidden = j.optBoolean("private")
-            val source = j.optString("url")
-            Transfer(id,j.optString("title"),if (hidden) "" else source,j.optString("mime","video/mp2t"),j.optInt("status",DownloadManager.STATUS_PENDING),
-                0,j.optLong("bytes"),j.optLong("total",-1),!j.optBoolean("player")&&!j.optBoolean("file"),j.optString("detail").takeIf{it.isNotBlank()},
-                !j.optBoolean("restartRequired") && (j.has("trackSet") ||
-                    (j.has("output") && j.optLong("bytes")>0 && (j.optInt("next")>0 || j.optString("validator").isNotEmpty()))),
-                site=if (hidden) "" else j.optString("site"),icon=if (hidden) "" else j.optString("icon"),
-                qualities=j.qualityChoices(), privateDownload=hidden,
-                hasRecoveryLink=source.isNotBlank() || LiveTransfers.links[id] != null,
-                httpDownload=usesHttp(j.optString("url"),j.optString("audioTrack"),
-                    PlayerFiles.pending[id], LiveTransfers.links[id]?.link)).also {
-                    if (!j.optBoolean("sourceLocked")) cachedRows[id] = (prefs.getString(key, null) ?: raw) to it
-                }
+            val transfer = job.asTransfer(id)
+            if (!job.optBoolean("sourceLocked")) cachedRows[id] = Snapshot(row, transfer)
+            transfer
         }
+        for (id in migration.lockedIds()) {
+            if (id !in present) migration.locked(id)?.let { transfers.add(it.asTransfer(id)) }
+        }
+        transfers
     }
+
+    private fun JSONObject.asTransfer(id: Long): Transfer {
+        val hidden = optBoolean("private")
+        val source = optString("url")
+        val partial = has("output") && optLong("bytes") > 0 &&
+            (optInt("next") > 0 || optString("validator").isNotEmpty())
+        return Transfer(
+            id = id,
+            name = optString("title"),
+            url = if (hidden) "" else source,
+            mime = optString("mime", "video/mp2t"),
+            status = optInt("status", DownloadManager.STATUS_PENDING),
+            reason = 0,
+            bytes = optLong("bytes"),
+            total = optLong("total", -1),
+            stream = !optBoolean("player") && !optBoolean("file"),
+            detail = optString("detail").takeIf { it.isNotBlank() },
+            canContinue = !optBoolean("restartRequired") && (has("trackSet") || partial),
+            site = if (hidden) "" else optString("site"),
+            icon = if (hidden) "" else optString("icon"),
+            qualities = qualityChoices(),
+            privateDownload = hidden,
+            hasRecoveryLink = source.isNotBlank() || LiveTransfers.links[id] != null,
+            httpDownload = usesHttp(source, optString("audioTrack"), PlayerFiles.pending[id], LiveTransfers.links[id]?.link)
+        )
+    }
+
     fun source(id:Long,page:String?,icon:String?){
         val host=page?.let{Uri.parse(it).host}?:return
         val logo=icon?.let{Uri.parse(it)}?.takeIf{it.scheme=="https" && it.host==host && it.userInfo==null}
@@ -275,15 +319,23 @@ class StreamStore(private val context: Context) {
         Unit
     }
     fun remove(id:Long) {
+        val record = synchronized(lock) {
+            val saved = get(id) ?: return
+            check(migration.locked(id) == null) { LOCKED_SOURCE }
+            saved
+        }
         LiveTransfers.links.remove(id)
         Attachments.close(id)
         PlayerFiles.pending.remove(id)
-        val record=get(id)?:return
         if(record.optInt("status")==DownloadManager.STATUS_SUCCESSFUL){
             record.optString("output").takeIf{it.isNotBlank()}?.let{removeOutput(context,Uri.parse(it))}
             record.remove("output")
         }
-        synchronized(lock){secrets.forget(id);prefs.edit().remove(id.toString()).commit()}
+        synchronized(lock) {
+            jobs.remove(id)
+            secrets.forget(id)
+            cachedRows.remove(id)
+        }
         synchronized(lock) { active[record.optString("work")] }?.stop()
         trackDirectory(context.cacheDir, id).deleteRecursively()
         record.optString("work").takeIf{it.isNotBlank()}?.let{WorkManager.getInstance(context).cancelWorkById(UUID.fromString(it))}

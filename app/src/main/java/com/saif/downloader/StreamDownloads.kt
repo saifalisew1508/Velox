@@ -104,7 +104,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
         folder.deleteRecursively()
         check(folder.mkdirs()){"Cannot create track cache"}
         val tracks = TrackCache(
-            trackDirectory(applicationContext.cacheDir, id), store, id, control,
+            trackDirectory(applicationContext.cacheDir, id), store, id, control, workerParamsId.toString(),
             { url, offset, key -> connection(url, offset, key) }, ::disconnect
         ) { part -> fetchSegment(part, folder, false) }
         tracks.prepare(video, audio)
@@ -153,6 +153,8 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
     override suspend fun doWork():Result=withContext(Dispatchers.IO) {
         val record = try {
             store.begin(id, workerParamsId.toString(), control)
+        } catch (_: TransferImportPending) {
+            return@withContext Result.retry()
         } catch (_: TransferStillClosing) {
             return@withContext Result.retry()
         } ?: return@withContext Result.success()
@@ -228,7 +230,10 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                             if(n<0)break
                             out.write(buf,0,n);bytes+=n
                             val now=android.os.SystemClock.elapsedRealtime()
-                            if(now-last>800){last=now;store.update(id){it.put("bytes",bytes)}}
+                            if (now - last > 800) {
+                                last = now
+                                store.progress(id, workerParamsId.toString(), bytes)
+                            }
                         }
                     }}
                     control.checkRunning()

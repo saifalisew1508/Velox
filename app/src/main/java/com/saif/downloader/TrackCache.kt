@@ -46,6 +46,7 @@ internal class TrackCache(
     private val store: StreamStore,
     private val id: Long,
     private val control: TransferControl,
+    private val workId: String,
     private val connect: (String, Long, String) -> HttpURLConnection,
     private val disconnect: (HttpURLConnection) -> Unit,
     private val fetch: suspend (MediaPart) -> File
@@ -137,7 +138,7 @@ internal class TrackCache(
                         val now = SystemClock.elapsedRealtime()
                         if (now - last >= 800) {
                             last = now
-                            store.update(id) { it.put("bytes", completed + file.length()) }
+                            store.progress(id, workId, completed + file.length())
                         }
                     }
                 }
