@@ -151,13 +151,19 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
         // Start initial URLs once. A late extension must never reload a form or a POST.
         handler.postDelayed(startWaiting,1500)
         controller.ensureBuiltIn("resource://android/assets/media-bridge/",MEDIA_EXTENSION).accept({ext->
-            if(!closed&&ext!=null){
+            if(!closed && ext != null && ext.isBuiltIn && ext.id == MEDIA_EXTENSION){
                 extension=ext
                 ext.setMessageDelegate(object:WebExtension.MessageDelegate{
                     override fun onMessage(nativeApp:String,message:Any,sender:WebExtension.MessageSender):GeckoResult<Any>?{
-                        if(closed||sender.session!=null||message !is JSONObject||!settings.adBlock)return GeckoResult.fromValue<Any>(false)
-                        val site=AdBlock.host(message.optString("page"))
-                        val blocked=AdBlock.blocked(message.optString("resource"),site,settings)
+                        if (closed || nativeApp != "velox_filter" || !sender.webExtension.isBuiltIn ||
+                            sender.webExtension.id != MEDIA_EXTENSION || sender.session != null ||
+                            sender.environmentType != WebExtension.MessageSender.ENV_TYPE_EXTENSION ||
+                            message !is JSONObject || message.length() != 2 || !settings.adBlock) {
+                            return GeckoResult.fromValue<Any>(false)
+                        }
+                        val page = filterResource(message.optString("page")) ?: return GeckoResult.fromValue<Any>(false)
+                        val resource = filterResource(message.optString("resource")) ?: return GeckoResult.fromValue<Any>(false)
+                        val blocked = AdBlock.blocked(resource, AdBlock.host(page), settings)
                         return GeckoResult.fromValue<Any>(blocked)
                     }
                 },"velox_filter")
@@ -276,25 +282,27 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
     private fun attachBridge(tab:GeckoTab,ext:WebExtension){
         tab.session.webExtensionController.setMessageDelegate(ext,object:WebExtension.MessageDelegate{
             override fun onMessage(nativeApp:String,message:Any,sender:WebExtension.MessageSender):GeckoResult<Any>?{
-                if(closed||sender.session!=tab.session||message !is JSONObject)return null
-                val page=validatedUrl(sender.url.orEmpty())?:return null
-                if(tab.url.isBlank())return null
+                if (closed || tab !in tabs || nativeApp != "downloader" || sender.session !== tab.session ||
+                    sender.environmentType != WebExtension.MessageSender.ENV_TYPE_CONTENT_SCRIPT ||
+                    !sender.webExtension.isBuiltIn || sender.webExtension.id != MEDIA_EXTENSION || message !is JSONObject) return null
+                val page = sender.url
+                if (!acceptsBridgeMessage(message, page, tab.url, sender.isTopLevel)) return null
                 if(message.optBoolean("preloadAllowed"))return GeckoResult.fromValue<Any>(
                     !tab.privateMode && tab===tabs.getOrNull(selected) && page==tab.url && settings.flag("preload",true))
                 if(message.optBoolean("allowHighlights"))return GeckoResult.fromValue<Any>(page==tab.url && settings.toolEnabled("summaries"))
                 if(message.has("highlights")&&page==tab.url&&settings.toolEnabled("summaries")){tab.highlights=message.optString("highlights").take(1400);return null}
                 if(message.has("pageTitle")){
                     if(page.substringBefore("#")==tab.url.substringBefore("#") && message.optString("pageUrl").substringBefore("#")==page.substringBefore("#")){
-                        tab.favicon=validatedUrl(message.optString("pageIcon"))
+                        tab.favicon=bridgeUrl(message.optString("pageIcon"))
                         tab.pageTitle=message.optString("pageTitle").take(160)
-                        tab.pagePoster=validatedUrl(message.optString("pagePoster"))
+                        tab.pagePoster=bridgeUrl(message.optString("pagePoster"))
                     }
                     return null
                 }
                 val array=message.optJSONArray("media")?:return null
                 val info=message.optJSONObject("windowInfo")
                 if(info!=null){
-                    val top=info.optString("page").substringBefore("#")==tab.url.substringBefore("#")
+                    val top=sender.isTopLevel
                     val visible=info.optBoolean("video")
                     if((visible && (top || !tab.videoPresent)) || tab.playerPage==page || (!tab.videoPresent && top)){
                         tab.playerPage=if(visible)page else null
@@ -305,7 +313,7 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
                         tab.slots=buildMap{
                             for(j in 0 until minOf(5,array.length())){
                                 val row=array.optJSONObject(j)?:continue
-                                val url=validatedUrl(row.optString("url"))?:continue
+                                val url=bridgeUrl(row.optString("url"))?:continue
                                 put(url,row.optInt("slot"))
                             }
                         }
@@ -313,15 +321,15 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
                 }
                 for(i in 0 until array.length()){
                     val item=array.optJSONObject(i)?:continue
-                    val link=validatedUrl(item.optString("url"))?:continue
+                    val link=bridgeUrl(item.optString("url"))?:continue
                     if(AdBlock.blocked(link,AdBlock.host(tab.url),settings))continue
                     val type=if(item.optString("type")=="Image")"Image" else if(item.optString("type")=="HLS"||mediaSuffix(link)=="m3u8")"HLS" else if(item.optString("type")=="DASH"||mediaSuffix(link)=="mpd")"DASH" else "Video"
-                    val height=normalizedHeight(item.optInt("height").takeIf{it>0})
-                    val width=item.optInt("width").takeIf{it>0}
+                    val height=normalizedHeight(item.optInt("height").takeIf{it in 1..32768})
+                    val width=item.optInt("width").takeIf{it in 1..32768}
                     val secs=item.optDouble("duration").takeIf{it.isFinite()&&it>0}
                     val frame=item.optString("frame").takeIf{it.startsWith("data:image/jpeg;base64,")&&it.length<80000}
-                    val poster=validatedUrl(item.optString("poster"))
-                    val audio=validatedUrl(item.optString("audioTrack"))?.takeIf{
+                    val poster=bridgeUrl(item.optString("poster"))
+                    val audio=bridgeUrl(item.optString("audioTrack"))?.takeIf{
                         item.optBoolean("published") && type=="Video" &&
                             Uri.parse(it).host?.endsWith(".googlevideo.com")==true &&
                             Uri.parse(link).host?.endsWith(".googlevideo.com")==true
@@ -329,7 +337,7 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
                     val media=MediaLinkResult(link,type,
                         playerGroup=item.optString("playerGroup").takeIf{it.isNotBlank()&&it.length<=80}?.let{"$page#$it"},
                         sourceQuality=item.optInt("sourceQuality").takeIf{it in 1..16384},
-                        backupPoster=validatedUrl(item.optString("backupPoster")),
+                        backupPoster=bridgeUrl(item.optString("backupPoster")),
                         published=item.optBoolean("published"),bytes=item.optLong("bytes").takeIf{it>0},inferred=item.optBoolean("inferred"),hintSeconds=item.optDouble("hintSeconds").takeIf{it.isFinite()&&it>0},title=item.optString("title").take(160).ifBlank{mediaFileTitle(link)},thumbnail=poster,thumbnailFrame=frame,duration=secs,width=width,height=height,playback=item.optBoolean("playback"),request=MediaRequestContext(publicOrigin(page),item.optString("agent").take(500),audio,audio!=null,privateMode=tab.privateMode))
                     val key=link+":"+(height?:0)
                     // Replace the early no-metadata observation rather than duplicating it.
@@ -342,6 +350,7 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
                         backupPoster=media.backupPoster?:previous.backupPoster,
                         bytes=media.bytes?:previous.bytes,title=media.title.takeUnless{it==mediaFileTitle(link)}?:previous.title,
                         thumbnail=poster?:previous.thumbnail,thumbnailFrame=frame?:previous.thumbnailFrame)
+                    if (previous == null && tab.sources.size >= 256) continue
                     if(tab.sources[key]!=merged && (info==null || previous==null || !previous.playback))tab.sources[key]=merged
                 }
                 return null

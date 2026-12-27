@@ -1,18 +1,21 @@
 const fs=require("fs"),vm=require("vm"),assert=require("assert/strict");
 const handlers={};
 const event=key=>({addListener:cb=>handlers[key]=cb});
-const browser={runtime:{onMessage:event("read")},tabs:{onRemoved:event("remove")},webRequest:{
+const browser={runtime:{id:"bridge",onMessage:event("read")},tabs:{onRemoved:event("remove")},webRequest:{
 onBeforeRedirect:event("redirect"),onErrorOccurred:event("fail"),onHeadersReceived:event("headers")}};
 vm.runInNewContext(fs.readFileSync("app/src/main/assets/media-bridge/sizes.js","utf8"),{browser});
-const query=(url,id=7)=>handlers.read({mediaLengths:[url]},{tab:{id}}).then(x=>x[0]);
+const query=(url,id=7,frameId=0)=>handlers.read({mediaLengths:[url]},{id:"bridge",tab:{id},frameId}).then(x=>x[0]);
 const media=(url,statusCode,headers)=>handlers.headers({url,requestId:url,tabId:7,statusCode,
 responseHeaders:Object.entries(headers).map(([name,value])=>({name,value}))});
 (async()=>{
-handlers.redirect({requestId:"cdn",url:"original"});
+handlers.redirect({tabId:7,frameId:0,requestId:"cdn",url:"original"});
 media("cdn",206,{"Content-Range":"bytes 1000-1999/8300000","Content-Length":"1000"});
 assert.equal(await query("cdn"),8300000);
 assert.equal(await query("original"),8300000);
 assert.equal(await query("original",8),null);
+assert.equal(await query("original",7,1),null);
+assert.equal(handlers.read({mediaLengths:["cdn"]},{id:"other",tab:{id:7},frameId:0}),undefined);
+assert.equal(handlers.read({mediaLengths:["cdn"]},{id:"bridge",tab:{id:7}}),undefined);
 media("720",200,{"Content-Length":"5000000"});
 assert.equal(await query("720"),5000000);
 media("partial",206,{"Content-Length":"200"});
@@ -30,7 +33,7 @@ console.log("Lengths, redirects, partial ranges, tab isolation, encoding and evi
    handlers.headers({url,requestId:url,tabId:14,frameId:2,method:i===3?"POST":"GET",type:"xmlhttprequest",
      statusCode:200,responseHeaders:[{name:"content-type",value:i===4?"application/dash+xml":i?"video/mp4":"application/vnd.apple.mpegurl"}]});
  }
- const query=(id,frameId)=>handlers.read({checkMedia},{tab:{id},frameId});
+ const query=(id,frameId)=>handlers.read({checkMedia},{id:"bridge",tab:{id},frameId});
  assert.equal((await query(14,2)).map(x=>x.type).join(","),"HLS,Video,DASH");
  assert.equal((await query(14,3)).length,0);
  assert.equal((await query(7,2)).length,0);

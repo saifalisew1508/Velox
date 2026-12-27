@@ -19,6 +19,10 @@ internal class ExtensionActions(private val browser:GeckoBrowser):WebExtension.A
     private var closed=false
     var popup by mutableStateOf<GeckoSession?>(null)
     var heading by mutableStateOf("")
+    private fun allowed(source: WebExtension): Boolean =
+        !closed && extensions.any { it.id == source.id && it.metaData?.enabled == true &&
+            (!browser.current.privateMode || it.metaData?.allowedInPrivateBrowsing == true) }
+
     fun update(list:List<WebExtension>){
         if(closed)return
         installedList=list.filter{it.id!="media-bridge@android-downloader.local"}
@@ -54,7 +58,7 @@ internal class ExtensionActions(private val browser:GeckoBrowser):WebExtension.A
         return onOpenPopup(extension,action)
     }
     override fun onOpenPopup(extension:WebExtension,action:WebExtension.Action):GeckoResult<GeckoSession>?{
-        if(closed || (browser.current.privateMode && extension.metaData?.allowedInPrivateBrowsing!=true))return null
+        if(!allowed(extension))return null
         dismiss()
         val view=GeckoSession(GeckoSessionSettings.Builder().usePrivateMode(browser.current.privateMode).build())
         view.contentDelegate=object:GeckoSession.ContentDelegate{
@@ -66,12 +70,12 @@ internal class ExtensionActions(private val browser:GeckoBrowser):WebExtension.A
         return GeckoResult.fromValue(view)
     }
     override fun onNewTab(source:WebExtension,createDetails:WebExtension.CreateTabDetails):GeckoResult<GeckoSession>?{
-        if(closed)return null
+        if(!allowed(source))return null
         dismiss()
         return browser.extensionTab()?.let{GeckoResult.fromValue(it)}
     }
     override fun onOpenOptionsPage(source:WebExtension){
-        if(!closed)source.metaData?.optionsPageUrl?.let{dismiss();browser.newTab(it)}
+        if(allowed(source))source.metaData?.optionsPageUrl?.let{dismiss();browser.newTab(it, privateMode = browser.current.privateMode)}
     }
 }
 
