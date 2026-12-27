@@ -29,7 +29,7 @@ jobs:
             test -x "$MANAGER"
             "$MANAGER" --sdk_root="$SDK_ROOT" --channel=3 "platforms;android-37.2" "build-tools;36.0.0"
           fi
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: '9.6.0'
       - run: node scripts/media-bridge.test.cjs
@@ -91,7 +91,7 @@ jobs:
             test -x "$MANAGER"
             "$MANAGER" --sdk_root="$SDK_ROOT" --channel=3 "platforms;android-37.2" "build-tools;36.0.0"
           fi
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: '9.6.0'
       - name: Optimize Play bundle
