@@ -34,5 +34,5 @@ internal fun List<Transfer>.matchingTransfers(
 
 // System-managed downloads have positive IDs and cannot use StreamStore controls.
 internal fun List<Transfer>.batchIds(resume: Boolean): List<Long> =
-    filter { it.id < 0 && if (resume) it.pausedStream else it.status == DownloadManager.STATUS_RUNNING }
+    filter { it.id < 0 && if (resume) it.pausedStream && it.qualities.isEmpty() else it.status == DownloadManager.STATUS_RUNNING }
         .map { it.id }

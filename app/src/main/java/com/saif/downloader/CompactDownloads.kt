@@ -40,7 +40,8 @@ internal fun CompactDownload(
     val video=entry.kind==MediaKind.VIDEO
     val paused=entry.pausedStream
     val resumeFailed=entry.failed && entry.canContinue && direct.isNotEmpty()
-    val control=id<0 && (resumeFailed || paused || entry.status==DownloadManager.STATUS_RUNNING)
+    val needsQuality = paused && entry.qualities.isNotEmpty()
+    val control=id<0 && !needsQuality && (resumeFailed || paused || entry.status==DownloadManager.STATUS_RUNNING)
     val action=if(paused || resumeFailed)"Resume" else "Pause"
     val linkLabel=if(video)"Video link" else "File link"
     var menu by remember { mutableStateOf(false) }
@@ -70,7 +71,7 @@ internal fun CompactDownload(
     }
     Row(Modifier.fillMaxWidth().clickable {
         if(entry.complete)runCatching{engine.open(id)}.onFailure{notice("Could not open file")}
-        else dialog="Properties"
+        else dialog=if (needsQuality) "Choose quality" else "Properties"
     }.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
         Box {
         if(entry.complete && video) LocalVideo(entry,engine)
@@ -121,6 +122,9 @@ internal fun CompactDownload(
                 else LinearProgressIndicator(progress={progress?:0f},modifier=bar)
             }
         }
+        if (needsQuality) {
+            TextButton(onClick = { dialog = "Choose quality" }, enabled = !busy) { Text("Quality") }
+        }
         if(control)IconButton(onClick={toggle()},enabled=!busy && !entry.label.startsWith("Pausing")){
             if(paused || resumeFailed)Icon(Icons.Default.PlayArrow,action,tint=colors.primary)
             else Box(Modifier.size(20.dp),contentAlignment=Alignment.Center){
@@ -136,6 +140,7 @@ internal fun CompactDownload(
                     DropdownMenuItem(text={Text(label,color=if(label=="Delete")colors.error else colors.onSurface)},
                         leadingIcon={Icon(icon,null)},onClick={menu=false;click()})
                 }
+                if (needsQuality) option("Choose quality", Icons.Default.PlayArrow) { dialog = "Choose quality" }
                 if(control)DropdownMenuItem(text={Text(action)},onClick={menu=false;toggle()},enabled=!busy && !entry.label.startsWith("Pausing"))
                 if(entry.failed){
                     if(id<0 && direct.isNotBlank())option("Restart from beginning",Icons.Default.Refresh){dialog="Restart download?"}
@@ -162,6 +167,17 @@ internal fun CompactDownload(
         val isLink=dialog==linkLabel || dialog=="Source URL"
         AlertDialog(onDismissRequest={dialog=""},title={Text(dialog)},text={
             when{
+                dialog == "Choose quality" -> Column(
+                    Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())
+                ) {
+                    Text(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                    for (quality in entry.qualities) {
+                        TextButton(
+                            onClick = { change { engine.chooseQuality(id, quality.key) } },
+                            modifier = Modifier.fillMaxWidth(), enabled = !busy
+                        ) { Text(quality.label) }
+                    }
+                }
                 dialog=="Restart download?" -> Text("Discard any saved progress and download this file from the beginning?")
                 dialog=="Rename" -> OutlinedTextField(name,{name=it},singleLine=true,label={Text("File name")})
                 isLink -> androidx.compose.foundation.text.selection.SelectionContainer{

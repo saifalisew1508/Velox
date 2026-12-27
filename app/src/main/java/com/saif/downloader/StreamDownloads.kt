@@ -122,7 +122,7 @@ class StreamStore(private val context: Context) {
                 0,j.optLong("bytes"),j.optLong("total",-1),!j.optBoolean("player")&&!j.optBoolean("file"),j.optString("detail").takeIf{it.isNotBlank()},
                 !j.optBoolean("restartRequired") && (j.has("trackSet") ||
                     (j.has("output") && j.optLong("bytes")>0 && (j.optInt("next")>0 || j.optString("validator").isNotEmpty()))),
-                site=j.optString("site"),icon=j.optString("icon")).also{cachedRows[id]=raw to it}
+                site=j.optString("site"),icon=j.optString("icon"),qualities=j.qualityChoices()).also{cachedRows[id]=raw to it}
         }
     }
     fun source(id:Long,page:String?,icon:String?){
@@ -203,7 +203,7 @@ class StreamStore(private val context: Context) {
         if(restart){
             job.optString("output").takeIf{it.isNotBlank()}?.let{removeOutput(context,Uri.parse(it))}
             trackDirectory(context.cacheDir, id).deleteRecursively()
-            listOf("output","identity","next","validator","bytes","total","restartRequired","paired","trackSet","Video","Audio").forEach{job.remove(it)}
+            listOf("output","identity","next","validator","bytes","total","restartRequired","paired","trackSet","Video","Audio","hlsKey","hlsChoices").forEach{job.remove(it)}
             if(job.optBoolean("player"))PlayerFiles.pending[id]=link
         }else check(!job.optBoolean("restartRequired") && (job.has("trackSet") || (job.has("output") && job.optLong("bytes")>0))){"No saved partial file"}
         job.put("recover",true).put("pause",false).put("work",request.id.toString())
@@ -228,9 +228,11 @@ class StreamStore(private val context: Context) {
         running?.stop()
     }
 
-    fun resume(id: Long) = synchronized(lock) {
+    fun resume(id: Long, qualityKey: String? = null) = synchronized(lock) {
         val job = get(id) ?: error("Transfer no longer exists")
         check(job.optInt("status") == DownloadManager.STATUS_PAUSED) { "Transfer is not paused" }
+        val previousChoices = job.optJSONArray("hlsChoices")
+        job.chooseQuality(qualityKey)
         val link = job.optString("url").ifBlank { PlayerFiles.pending[id] ?: LiveTransfers.links[id]?.link.orEmpty() }
         if (validatedUrl(link) == null) {
             job.put("status", DownloadManager.STATUS_FAILED)
@@ -246,7 +248,8 @@ class StreamStore(private val context: Context) {
         try {
             WorkManager.getInstance(context).enqueue(request).result.get()
         } catch (e: Exception) {
-            job.markPaused("Could not queue transfer. Tap Resume to retry.")
+            if (previousChoices != null) job.put("hlsChoices", previousChoices)
+            job.markPaused("Could not queue transfer. Try again.")
             check(put(id, job))
             throw e
         }
@@ -565,10 +568,17 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                     val master=parseHls(body,raw.second)?:error("Invalid media playlist")
                     require(!master.isProtected){"Encrypted stream not supported"}
                     if(master.variants.isNotEmpty()){
-                        val variant=master.variants.filterNot{it.audioMissing}.maxByOrNull{it.bandwidth?:0}
-                            ?:error("No playable quality")
+                        val options = hlsOptions(master.variants)
+                        var selected: MediaVariant? = null
+                        store.update(id) { job ->
+                            if (job.optBoolean("pause")) throw TransferPaused()
+                            selected = job.resolveQuality(options)
+                        }
+                        val variant = selected ?: return@withContext Result.success()
                         audio=variant.audioUrl?:audio
                         raw=manifest(checkNotNull(variant.url))
+                    } else if (record.has("hlsKey")) {
+                        throw RestartRequired("Master playlist changed. Choose Restart.")
                     }
                     parseClearVodHls(raw.first.removePrefix("\uFEFF"),raw.second)
                 }

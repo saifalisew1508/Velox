@@ -10,7 +10,8 @@ import android.webkit.URLUtil
 data class Transfer(
     val id: Long, val name: String, val url: String, val mime: String?,
     val status: Int, val reason: Int, val bytes: Long, val total: Long, val stream:Boolean=false, val detail:String?=null,
-    val canContinue:Boolean=false,val speed:Long=0,val site:String="",val icon:String=""
+    val canContinue:Boolean=false,val speed:Long=0,val site:String="",val icon:String="",
+    val qualities: List<HlsQuality> = emptyList()
 ) {
     val complete get() = status == DownloadManager.STATUS_SUCCESSFUL
     val failed get() = status == DownloadManager.STATUS_FAILED
@@ -46,6 +47,7 @@ class DownloadEngine(private val context: Context) {
     fun recover(id:Long,restart:Boolean)=streams.recover(id,restart)
     fun pauseStream(id:Long)=streams.pause(id)
     fun resumeStream(id:Long)=synchronized(admission){streams.resume(id)}
+    fun chooseQuality(id: Long, key: String) = synchronized(admission) { streams.resume(id, key) }
     fun enqueueStream(url:String,title:String,request:MediaRequestContext=MediaRequestContext()):Long=synchronized(admission){streams.enqueue(url,title,request).also{AppSettings(context).markQueued(it)}}
 
     fun enqueue(input: String,contextHeaders:MediaRequestContext=MediaRequestContext(),title:String?=null,mime:String?=null): Long = synchronized(admission) {
