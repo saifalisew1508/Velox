@@ -81,13 +81,6 @@ class AppSettings(context: Context) {
     }
     fun autoConvert(format:String)=flag("convert_"+format,false)
     fun setAutoConvert(format:String,value:Boolean)=setFlag("convert_"+format,value)
-    fun markQueued(id:Long){setFlag("queued_"+id,true)}
-    fun markHandled(id:Long):Boolean {
-        if(!flag("queued_"+id,false))return false
-        val key="handled_"+id
-        if(flag(key,false))return false
-        setFlag(key,true);return true
-    }
     private var appearance by mutableStateOf(prefs.getString("theme","System") ?: "System")
     var theme: String
         get() = appearance

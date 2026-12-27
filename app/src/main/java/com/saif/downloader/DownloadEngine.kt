@@ -14,7 +14,9 @@ data class Transfer(
     val qualities: List<HlsQuality> = emptyList(),
     val httpDownload: Boolean = false,
     val privateDownload: Boolean = false,
-    val hasRecoveryLink: Boolean = false
+    val hasRecoveryLink: Boolean = false,
+    val hiddenFromHistory: Boolean = false,
+    val completionPending: Boolean = false
 ) {
     val complete get() = status == DownloadManager.STATUS_SUCCESSFUL
     val failed get() = status == DownloadManager.STATUS_FAILED
@@ -44,14 +46,14 @@ class DownloadEngine(private val context: Context) {
     fun enqueuePlayer(item:MediaLinkResult):Long=synchronized(admission){
         require(item.playerFile&&item.playback&&!item.isProtected&&!item.live&&validatedUrl(item.url)!=null)
         check(PlayerFiles.pending.values.none{it==item.url}){"Already downloading this video"}
-        streams.enqueuePlayer(item).also{AppSettings(context).markQueued(it)}
+        streams.enqueuePlayer(item)
     }
     private val meter=SpeedMeter()
     fun recover(id:Long,restart:Boolean)=streams.recover(id,restart)
     fun pauseStream(id:Long)=streams.pause(id)
     fun resumeStream(id:Long)=synchronized(admission){streams.resume(id)}
     fun chooseQuality(id: Long, key: String) = synchronized(admission) { streams.resume(id, key) }
-    fun enqueueStream(url:String,title:String,request:MediaRequestContext=MediaRequestContext()):Long=synchronized(admission){streams.enqueue(url,title,request).also{AppSettings(context).markQueued(it)}}
+    fun enqueueStream(url:String,title:String,request:MediaRequestContext=MediaRequestContext()):Long=synchronized(admission){streams.enqueue(url,title,request)}
 
     fun enqueue(input: String,contextHeaders:MediaRequestContext=MediaRequestContext(),title:String?=null,mime:String?=null): Long = synchronized(admission) {
         val url = validatedUrl(input) ?: throw IllegalArgumentException("Enter a valid HTTP or HTTPS link")
@@ -59,7 +61,6 @@ class DownloadEngine(private val context: Context) {
         val originalName = safeFileName(title?.takeIf{it.substringAfterLast('.',"").matches(Regex("[a-zA-Z0-9]{1,8}"))}?:URLUtil.guessFileName(url, null, mime))
         val settings=AppSettings(context)
         streams.enqueueFile(url,originalName,mime,settings.destination(),contextHeaders)
-            .also { settings.markQueued(it) }
     }
 
     fun list(): List<Transfer> {
@@ -83,7 +84,19 @@ class DownloadEngine(private val context: Context) {
         val entries=streams.list().sortedBy{it.id}+result.sortedByDescending { it.id }
         val now=android.os.SystemClock.elapsedRealtime()
         meter.retain(entries.filter{it.status==DownloadManager.STATUS_RUNNING}.map{it.id}.toSet())
-        return entries.map{if(it.status==DownloadManager.STATUS_RUNNING)it.copy(speed=meter.sample(it.id,it.bytes,now)) else it}
+        val flags = streams.flags()
+        return entries.map { entry ->
+            val state = flags[entry.id]
+            val speed = if (entry.status == DownloadManager.STATUS_RUNNING) {
+                meter.sample(entry.id, entry.bytes, now)
+            } else 0L
+            if (speed == 0L && state == null) entry
+            else entry.copy(
+                speed = speed,
+                hiddenFromHistory = state?.hidden == true,
+                completionPending = state?.completionPending == true
+            )
+        }
     }
 
     // v0.19 wrote attachments directly to MediaStore without a transfer record.
@@ -162,7 +175,19 @@ class DownloadEngine(private val context: Context) {
         streams.update(entry.id){it.put("title",saved).put("output",updated.toString())}
     }
 
-    fun remove(id: Long) { if(id<0)streams.remove(id)else manager.remove(id); coverFile(context,id).delete();VideoLibrary.get(context).remove(id) }
+    internal fun claimCompletion(id: Long) = streams.claimCompletion(id)
+
+    internal fun hideFromHistory(id: Long) = streams.hide(id)
+
+    fun remove(id: Long) {
+        if (id < 0) streams.remove(id)
+        else {
+            manager.remove(id)
+            streams.forgetSystemFlags(id)
+        }
+        coverFile(context, id).delete()
+        VideoLibrary.get(context).remove(id)
+    }
 
     fun localUri(id:Long):Uri?=if(id<0)streams.get(id)?.optString("output")?.takeIf{it.isNotBlank()}?.let(Uri::parse) else manager.getUriForDownloadedFile(id)
 

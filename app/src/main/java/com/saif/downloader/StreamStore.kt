@@ -61,7 +61,15 @@ internal class TransferStillClosing : IllegalStateException()
 internal class TransferImportPending : IllegalStateException()
 
 class StreamStore(private val context: Context) {
-    private val jobs by lazy { TransferDatabase.get(context).jobs() }
+    private val jobs by lazy {
+        val dao = TransferDatabase.get(context).jobs()
+        if (!flagsImported) {
+            val settings = context.getSharedPreferences("downloader_settings", Context.MODE_PRIVATE)
+            importTransferFlags(settings, dao)
+            flagsImported = true
+        }
+        dao
+    }
     private val migration by lazy {
         TransferImport(
             context.getSharedPreferences("stream_jobs", Context.MODE_PRIVATE),
@@ -72,6 +80,7 @@ class StreamStore(private val context: Context) {
 
     companion object {
         private val lock = Any()
+        private var flagsImported = false
         private val secrets = TransferSecrets()
         private val active = mutableMapOf<String, TransferControl>()
     }
@@ -127,6 +136,21 @@ class StreamStore(private val context: Context) {
             migration.run()
             jobs.read(id)?.let(::readRecord) ?: migration.locked(id)
         }
+
+    internal fun flags() = synchronized(lock) { jobs.flags().associateBy { it.id } }
+
+    internal fun claimCompletion(id: Long) = synchronized(lock) { jobs.claimCompletion(id) == 1 }
+
+    internal fun hide(id: Long) = synchronized(lock) { jobs.hide(id) }
+
+    internal fun forgetSystemFlags(id: Long) = synchronized(lock) { jobs.deleteFlags(id) }
+
+    private fun insertQueued(id: Long, record: JSONObject): Boolean = synchronized(lock) {
+        migration.run()
+        check(migration.locked(id) == null) { LOCKED_SOURCE }
+        jobs.queue(secrets.toRow(id, record))
+        true
+    }
 
     fun put(id: Long, record: JSONObject): Boolean =
         synchronized(lock) {
@@ -269,7 +293,7 @@ class StreamStore(private val context: Context) {
             }
         val request = work(id)
         check(
-            put(
+            insertQueued(
                 id,
                 JSONObject()
                     .put("private", headers.privateMode)
@@ -324,9 +348,8 @@ class StreamStore(private val context: Context) {
         LiveTransfers.links[id] = LiveTransfers.Links(response.uri, page.takeUnless { privateMode })
         Attachments.register(id, response)
         try {
-            check(put(id, job)) { "Could not record transfer" }
+            check(insertQueued(id, job)) { "Could not record transfer" }
             if (!privateMode) source(id, page, icon)
-            settings.markQueued(id)
             WorkManager.getInstance(context).enqueue(request).result.get()
         } catch (e: Exception) {
             Attachments.close(id)
@@ -353,7 +376,7 @@ class StreamStore(private val context: Context) {
             }
         val request = work(id)
         check(
-            put(
+            insertQueued(
                 id,
                 JSONObject()
                     .put("private", headers.privateMode)
@@ -387,7 +410,7 @@ class StreamStore(private val context: Context) {
                 (item.fileQuality()?.let { " " + it + "p" } ?: "")
         PlayerFiles.pending[id] = item.url
         check(
-            put(
+            insertQueued(
                 id,
                 JSONObject()
                     .put("private", item.request.privateMode)

@@ -199,7 +199,7 @@ class MainActivity : ComponentActivity() {
                 this@MainActivity.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     launch(Dispatchers.IO) {
                         TransferDatabase.get(applicationContext).invalidationTracker
-                            .createFlow("transfers")
+                            .createFlow("transfers", "transfer_flags")
                             .collect {
                                 requests.trySend(Unit)
                                 // Coalesce bursts of segment completions into one UI refresh.
@@ -218,11 +218,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
             LaunchedEffect(engine){
-                val handled=mutableSetOf<Long>()
                 transfersFlow.collect{entries->
                     for(entry in entries){
-                        if(!entry.complete || !handled.add(entry.id))continue
-                        if(!settings.markHandled(entry.id))continue
+                        if (!entry.complete || !entry.completionPending) continue
+                        val claimed = withContext(Dispatchers.IO) {
+                            runCatching { engine.claimCompletion(entry.id) }.getOrDefault(false)
+                        }
+                        if (!claimed) continue
                         if(settings.completionSound)runCatching{
                             android.media.RingtoneManager.getRingtone(this@MainActivity,android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION))?.play()
                         }
@@ -404,18 +406,25 @@ class MainActivity : ComponentActivity() {
             if (submitting) return
             approveDownload(usesHttp(value)) { submit(value, clear, streamTitle) }
         }
-        var removed by remember{mutableIntStateOf(0)}
-        val hidden=remember(removed,transfers){transfers.filter{settings.flag("hidden_"+it.id,false)}.map{it.id}.toSet()}
-        fun forget(entry:Transfer){
-            settings.setFlag("hidden_"+entry.id,true);removed++;deleting=null
+        fun forget(entry: Transfer) {
+            deleting = null
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { engine.hideFromHistory(entry.id) }
+                    refresh()
+                } catch (failure: Exception) {
+                    if (failure is kotlinx.coroutines.CancellationException) throw failure
+                    snack.showSnackbar("Could not remove from history")
+                }
+            }
         }
         var search by rememberSaveable(filesOnly) { mutableStateOf("") }
         var sort by rememberSaveable(filesOnly) { mutableStateOf(TransferSort.DEFAULT) }
         val history = settings.downloadHistory
-        val filtered = remember(transfers, filesOnly, hidden, history, search, statusFilter, kindFilter, sort) {
+        val filtered = remember(transfers, filesOnly, history, search, statusFilter, kindFilter, sort) {
             transfers.filter { entry ->
                 if (filesOnly) entry.complete
-                else entry.id !in hidden && (history || entry.active || entry.failed)
+                else !entry.hiddenFromHistory && (history || entry.active || entry.failed)
             }.matchingTransfers(search, statusFilter, kindFilter, sort)
         }
 
