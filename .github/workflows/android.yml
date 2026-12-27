@@ -38,8 +38,8 @@ jobs:
       - run: node scripts/feed.test.cjs
       - run: node scripts/blocking.test.cjs
       - run: gradle :app:assembleDebug :app:testDebugUnitTest -PdeviceApks --no-daemon
-      - if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[glass-test]')
-        run: gradle :app:assembleDebugAndroidTest --no-daemon
+      - name: Check Android lint and compile instrumentation tests
+        run: gradle :app:lintDebug :app:assembleDebugAndroidTest --no-daemon
       - name: Verify native payloads
         run: python3 scripts/device_apks.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -301,45 +301,3 @@ jobs:
               gh release upload "$tag" "$file"
             fi
           done
-  # One-time, read-only inventory. Review before committing any checksum.
-  dependency-inventory:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Inventory Android lint')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Ensure Android SDK packages
-        shell: bash
-        run: |
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          if [[ -f "$SDK_ROOT/platforms/android-37.2/android.jar" && -d "$SDK_ROOT/build-tools/36.0.0" ]]; then
-            echo "Required SDK packages already installed"
-          else
-            MANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
-            test -x "$MANAGER"
-            "$MANAGER" --sdk_root="$SDK_ROOT" --channel=3 "platforms;android-37.2" "build-tools;36.0.0"
-          fi
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-        with:
-          gradle-version: '9.6.0'
-          cache-disabled: true
-      - name: Inventory lint dependencies in the isolated checkout
-        run: gradle --no-daemon --write-verification-metadata sha256 :app:lintReportDebug
-      - name: Return candidate checksums and diagnostics for review
-        if: always()
-        run: |
-          set -euo pipefail
-          inventory=gradle/verification-metadata.xml
-          sha256sum "$inventory"
-          gzip -n -c "$inventory" | base64 -w 2048 | sed 's/^/VELOX-METADATA /'
-          if test -f app/build/reports/lint-results-debug.txt; then
-            gzip -n -c app/build/reports/lint-results-debug.txt | base64 -w 2048 | sed 's/^/VELOX-LINT /'
-          fi
