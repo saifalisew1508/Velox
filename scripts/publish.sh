@@ -3,6 +3,11 @@ set -euo pipefail
 version=$(awk -F'"' '/versionName =/{print $2;exit}' app/build.gradle.kts)
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 tag=v$version
+# Only publish the exact version requested by a dedicated commit on main.
+if [[ "$(git log -1 --format=%s)" != "Publish Velox $tag" ]]; then
+    echo "No publication requested for $tag."
+    exit 0
+fi
 notes="releases/$version.md"
 test -s "$notes"
 out=$(mktemp -d)

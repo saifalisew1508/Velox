@@ -238,8 +238,9 @@ jobs:
             Velox-*-windows-x64.zip
             Velox-*-windows-x64-setup.exe
   release:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [build, play, windows]
+    # Ordinary main commits build artifacts only. Publish with a dedicated release commit.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Publish Velox v')
+    needs: [build, play, windows, ios]
     runs-on: ubuntu-latest
     permissions:
       contents: write
