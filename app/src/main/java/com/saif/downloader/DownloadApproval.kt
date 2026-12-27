@@ -6,13 +6,23 @@ import androidx.compose.runtime.*
 // A one-shot decision scoped to the current screen. Never save the callback,
 // download URL or consent in a Bundle, preferences or a blanket exception.
 @Composable
-internal fun rememberDownloadApproval(locked: Boolean = false): (Boolean, () -> Unit) -> Unit {
-    var pending by remember(locked) { mutableStateOf<(() -> Unit)?>(null) }
+internal fun rememberDownloadApproval(
+    locked: Boolean = false,
+    httpLines: List<Int> = emptyList(),
+): (Boolean, () -> Unit) -> Unit {
+    var pending by remember(locked, httpLines) { mutableStateOf<(() -> Unit)?>(null) }
     pending?.let { start ->
         AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text("Download over HTTP?") },
-            text = { Text(HTTP_DOWNLOAD_WARNING) },
+            text = {
+                if (httpLines.isEmpty()) Text(HTTP_DOWNLOAD_WARNING)
+                else Text(
+                    "Unencrypted links on lines " + httpLines.joinToString() +
+                        ". Someone on the network could read those links or change the files. " +
+                        "Continuing queues the entire list.",
+                )
+            },
             confirmButton = {
                 TextButton(onClick = { pending = null; start() }) { Text("Download anyway") }
             },

@@ -353,6 +353,7 @@ class MainActivity : ComponentActivity() {
     private fun Downloads(engine: DownloadEngine, shared: String, consumed: () -> Unit, filesOnly: Boolean) {
         val settings=remember{AppSettings(this@MainActivity)}
         var showNew by rememberSaveable{mutableStateOf(false)}
+        var batchDraft by remember { mutableStateOf<String?>(null) }
         var url by remember { mutableStateOf("") }
         var statusFilter by rememberSaveable { mutableStateOf(if(filesOnly) "Completed" else "All") }
         var kindFilter by rememberSaveable { mutableStateOf("All types") }
@@ -384,6 +385,21 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(engine,filesOnly){refresh()}
         LaunchedEffect(shared) { if (shared.isNotBlank()) { url = shared;showNew=true; consumed() } }
+        if (!filesOnly) batchDraft?.let { initial ->
+            BatchDownloadDialog(
+                initial = initial,
+                enqueue = { engine.enqueueBatch(it) },
+                onRecorded = {
+                    url = ""
+                    showNew = false
+                    refresh()
+                },
+                onClose = { message ->
+                    batchDraft = null
+                    if (message != null) scope.launch { snack.showSnackbar(message) }
+                },
+            )
+        }
         val approveDownload = rememberDownloadApproval()
         fun submit(value: String, clear: Boolean, streamTitle: String?) {
             if (submitting) return
@@ -438,12 +454,23 @@ class MainActivity : ComponentActivity() {
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 2.dp)) {
                 if(!filesOnly&&showNew) GlassPanel(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("New download", style = MaterialTheme.typography.headlineSmall)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("New download", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                            TextButton(enabled = !submitting, onClick = { batchDraft = url }) {
+                                Text("Batch download")
+                            }
+                        }
                         OutlinedTextField(value = url, onValueChange = { url = it }, singleLine = true,
                             label = { Text("File, media or social post URL") },
                             modifier = Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { url = clipboard.getText()?.text.orEmpty() }) { Text("Paste link") }
+                            OutlinedButton(enabled = !submitting, onClick = {
+                                val pasted = clipboard.getText()?.text.orEmpty()
+                                if (pasted.length > MAX_BATCH_CHARACTERS ||
+                                    pasted.lineSequence().filter { it.isNotBlank() }.take(2).count() > 1)
+                                    batchDraft = pasted
+                                else url = pasted.trim()
+                            }) { Text("Paste link") }
                             Button(onClick = { download(url, true) }, enabled = !submitting && url.isNotBlank(),
                                 modifier = Modifier.weight(1f)) { Text(if(socialPage(url.trim()))"Find media" else "Download") }
                         }
