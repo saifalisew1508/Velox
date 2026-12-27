@@ -32,7 +32,11 @@ Choose **Configure Secure DNS** to set GeckoView DNS over HTTPS. Max uses the se
 
 Settings includes searchable categories, a home screen editor, per-browser DNS, HTTPS-only mode, site privacy controls and download preferences. Browser Labs controls parallel verification and tab previews. Website language changes Gecko's preferred locales. Some options open Android settings or Mozilla Add-ons. This is an independent GeckoView app with local profiles.
 
-Media candidates include HTML media elements, alternate sources and observed resource URLs. There is no fixed result count. Known ad hosts, duplicates and protected player elements are filtered. Tap a source address to inspect or copy it, including any sensitive URL parameters. Verification prioritizes the player and caches responses for the current page. A complete manifest is reused on the first scan. Clear HLS downloads pause between ordered batches. A changed playlist or mismatched partial file restarts the transfer.
+Media candidates include HTML media elements, alternate sources and observed resource URLs. There is no fixed result count. Known ad hosts, duplicates and protected player elements are filtered. Tap a source address to inspect or copy it, including any sensitive URL parameters. Verification prioritizes the player and caches responses for the current page. A complete manifest is reused on the first scan. For a pasted clear HLS master with multiple playable renditions, open **Downloads → Quality**. Batch Resume skips entries waiting for a quality choice.
+
+**Pause** releases the transfer worker. Single-playlist HLS finishes the current segment batch first. **Resume** checks the saved file against the server's byte range and validator, or checks the saved playlist and segment boundary. A changed file or playlist can require an explicit **Restart from beginning**. This discards the old progress. Player and website attachment links are temporary and may require reopening the website after Velox closes.
+
+Velox retries eligible network failures up to three times with increasing delays. Android can suspend long background transfers. If the background time limit is reached, open Velox and tap **Resume**.
 
 ### Browser and Android distribution
 
