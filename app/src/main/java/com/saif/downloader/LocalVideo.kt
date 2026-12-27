@@ -133,7 +133,7 @@ internal fun LocalVideo(entry:Transfer,engine:DownloadEngine){
             .background(Color.Black.copy(alpha=.76f),RoundedCornerShape(4.dp)).padding(horizontal=4.dp),
             color=Color.White,style=MaterialTheme.typography.labelSmall,maxLines=1)
     }
-    val activity=LocalContext.current as? android.app.Activity
+    val activity = androidx.activity.compose.LocalActivity.current
     if(playing)uri?.let{local->
         Dialog(onDismissRequest={playing=false},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
             val owner=LocalLifecycleOwner.current
@@ -159,7 +159,9 @@ internal fun LocalVideo(entry:Transfer,engine:DownloadEngine){
     }
 }
 
-@Composable private fun DownloadPlayer(player:ExoPlayer,activity:android.app.Activity?,name:String,error:Boolean,close:()->Unit){
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun DownloadPlayer(player:ExoPlayer,activity:android.app.Activity?,name:String,error:Boolean,close:()->Unit){
     val context=LocalContext.current
     val window=(LocalView.current.parent as? DialogWindowProvider)?.window
     val audio=remember{context.getSystemService(android.media.AudioManager::class.java)}

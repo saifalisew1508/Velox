@@ -20,6 +20,15 @@ import kotlin.coroutines.resumeWithException
 // Never persist signed links in WorkManager input, history or notification text.
 internal object PlayerFiles {
     val pending=ConcurrentHashMap<Long,String>()
+    // GeckoWebExecutor defines bit masks but FetchFlags is an IntDef without
+    // flag=true. Keep redirects manual, anonymous and private when requested.
+    @android.annotation.SuppressLint("WrongConstant")
+    private fun fetchPlayer(executor: GeckoWebExecutor, request: WebRequest, privateMode: Boolean):
+        org.mozilla.geckoview.GeckoResult<WebResponse> {
+        val flags = GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS or GeckoWebExecutor.FETCH_FLAGS_NO_REDIRECTS
+        return executor.fetch(request, if (privateMode) flags or GeckoWebExecutor.FETCH_FLAGS_PRIVATE else flags)
+    }
+
     private suspend fun fetchOnce(
         context: Context, url: String, control: TransferControl, privateMode: Boolean
     ): WebResponse = withContext(Dispatchers.Main) {
@@ -27,8 +36,7 @@ internal object PlayerFiles {
         val request=WebRequest.Builder(url).method("GET").build()
         val result=CompletableDeferred<WebResponse>()
         control.track(result) { result.completeExceptionally(TransferPaused()) }
-        val flags = GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS or GeckoWebExecutor.FETCH_FLAGS_NO_REDIRECTS
-        val requestResult = executor.fetch(request, if (privateMode) flags or GeckoWebExecutor.FETCH_FLAGS_PRIVATE else flags)
+        val requestResult = fetchPlayer(executor, request, privateMode)
         try {
             requestResult.accept({ response ->
                 if (response == null) result.completeExceptionally(NetworkInterrupted())

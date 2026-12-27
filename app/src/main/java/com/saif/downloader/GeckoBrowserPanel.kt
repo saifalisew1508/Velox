@@ -10,7 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -20,7 +20,7 @@ import kotlinx.coroutines.awaitAll
 @Composable
 fun GeckoBrowserPanel(browser:GeckoBrowser,settings:AppSettings,onPage:(String)->Unit,onQuit:()->Unit,onSettings:()->Unit,onLegacy:()->Unit,onVerifiedDownload:(MediaLinkResult)->Unit,onStream:(String,String,MediaRequestContext)->Unit){
     val tab=browser.current
-    val hostWindow=(LocalContext.current as? android.app.Activity)?.window
+    val hostWindow = LocalActivity.current?.window
     var dialog by remember(tab){mutableStateOf("")}
     val shield = tab.privateMode || (dialog == "Tabs" && browser.tabs.any { it.privateMode })
     DisposableEffect(shield,hostWindow){
