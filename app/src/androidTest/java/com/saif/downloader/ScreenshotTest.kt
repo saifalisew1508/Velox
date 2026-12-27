@@ -84,9 +84,9 @@ class ScreenshotTest {
         shot("02-clear-glass")
         compose.onNodeWithContentDescription("Back").performClick()
         shot("03-settings-clear")
-        compose.onNodeWithText("Security and privacy").performScrollTo().performClick()
+        compose.onNodeWithText("Privacy and security").performScrollTo().assertExists()
         shot("03-security")
-        tap("Secure DNS")
+        compose.onNodeWithText("DNS over HTTPS").performScrollTo().performClick()
         compose.onNodeWithText("Selected provider only",substring=true).performScrollTo().performClick()
         shot("03-dns")
         val providerStatus=runCatching{checkResolver(secureResolvers.getValue("Cloudflare (1.1.1.1)"))}.exceptionOrNull()
@@ -99,14 +99,13 @@ class ScreenshotTest {
             check(engine.getTrustedRecursiveResolverUri()==secureResolvers.getValue("Cloudflare (1.1.1.1)"))
             check(engine.getFingerprintingProtection()==true)
         }
-        tap("Ad blocker")
+        compose.onNodeWithText("Ad blocking").performScrollTo().performClick()
         compose.onNodeWithText("Block website ads").assertExists()
         shot("03-adblock")
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onAllNodesWithText("Site settings").onFirst().performScrollTo().performClick()
         listOf("Location","Camera","Microphone").forEach{compose.onNodeWithText(it).assertExists()}
         shot("03-permissions")
-        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithContentDescription("Back").performClick()
         shot("04-home")
@@ -144,10 +143,12 @@ class ScreenshotTest {
         shot("03b-velox-extensions")
         instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
         compose.onNodeWithContentDescription("Browser menu").performClick()
-        tap("More")
-        tap("Secure DNS")
+        tap("VPN/DNS")
+        compose.onNodeWithText("Configure Secure DNS").performScrollTo().performClick()
+        compose.onNodeWithText("Secure DNS").assertExists()
         shot("04-secure-dns")
         tap("Cancel")
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithContentDescription("Browser menu").performClick()
         tap("More")
         tap("Private tab")
@@ -182,6 +183,8 @@ class ScreenshotTest {
         val engine=DownloadEngine(context)
         val before=engine.list().map{it.id}.toSet()
         compose.onNodeWithText("Download video",substring=true).performScrollTo().performClick()
+        compose.onNodeWithText("Download over HTTP?").assertExists()
+        tap("Download anyway")
         val deadline=SystemClock.elapsedRealtime()+45000
         while(SystemClock.elapsedRealtime()<deadline){
             val entry=engine.list().firstOrNull{it.id !in before}
@@ -241,15 +244,15 @@ class ScreenshotTest {
         android.util.Log.i("DownloaderScreenshots","First source loaded")
         // Force the initial player observation before changing quality.
         compose.onNodeWithContentDescription("Find media").performClick()
-        compose.waitUntil(30000){compose.onAllNodesWithText("1 verified media sources").fetchSemanticsNodes().isNotEmpty()}
-        compose.onAllNodesWithText("Player source").onFirst().assertExists()
+        compose.waitUntil(30000){compose.onAllNodesWithText("Player · 1 ", substring = true).fetchSemanticsNodes().isNotEmpty()}
+        compose.onAllNodesWithText("640 × 360", substring = true).onFirst().assertExists()
         instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
-        compose.waitUntil(10000){compose.onAllNodesWithText("1 verified media sources").fetchSemanticsNodes().isEmpty()}
+        compose.waitUntil(10000){compose.onAllNodesWithText("Player · 1 ", substring = true).fetchSemanticsNodes().isEmpty()}
         check(js("(()=>{const v=document.querySelector('video');v.src='/sample720.mp4';v.load();return true})()")=="true")
         waitForQuality("sample720.mp4")
         android.util.Log.i("DownloaderScreenshots","Second source loaded")
         compose.onNodeWithContentDescription("Find media").performClick()
-        compose.waitUntil(30000){compose.onAllNodesWithText("2 verified media sources").fetchSemanticsNodes().isNotEmpty()}
+        compose.waitUntil(30000){compose.onAllNodesWithText("Player · 2 ", substring = true).fetchSemanticsNodes().isNotEmpty()}
         compose.onAllNodesWithText("Preview media").onFirst().assertExists()
     }
 }

@@ -140,6 +140,9 @@ if [[ "${VELOX_GLASS_TEST:-}" == "true" ]]; then
   exit 0
 fi
 bash scripts/download-restart-tests.sh "$fixture" "$logdir"
+if [[ "${GITHUB_EVENT_NAME:-}" == "pull_request" ]]; then
+  run_test captureGlass
+fi
 run_test captureActualApp
 adb exec-out run-as com.saif.downloader cat files/verified-output.mp4 > "$fixture/downloaded.mp4"
 cmp "$fixture/sample.mp4" "$fixture/downloaded.mp4"
