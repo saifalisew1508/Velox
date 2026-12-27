@@ -547,7 +547,7 @@ internal fun MediaResultCard(item:MediaLinkResult,onDownload:(MediaLinkResult)->
                 else if(poster!=null) AsyncImage(model=remember(poster,enriched.request){
                     coil.request.ImageRequest.Builder(context).data(poster).size(384,256).diskCachePolicy(coil.request.CachePolicy.DISABLED).apply{
                         if (enriched.request.privateMode) memoryCachePolicy(coil.request.CachePolicy.DISABLED)
-                        enriched.request.headers().forEach{(name,value)->addHeader(name,value)}
+                        enriched.request.headers(poster).forEach{(name,value)->addHeader(name,value)}
                     }.build()
                 },contentDescription="Media thumbnail",onError={if(posters.getOrNull(attempt)==poster)attempt++},
                     modifier=Modifier.width(106.dp).height(72.dp).clip(RoundedCornerShape(12.dp)),contentScale=ContentScale.Crop)

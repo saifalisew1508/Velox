@@ -27,7 +27,7 @@ fun MediaPreview(item:MediaLinkResult,onDismiss:()->Unit) {
     val owner=LocalLifecycleOwner.current
     var error by remember(item.url){mutableStateOf<String?>(null)}
     val player=remember(item.url){
-        val source=DefaultHttpDataSource.Factory().setDefaultRequestProperties(item.request.headers())
+        val source=DefaultHttpDataSource.Factory().setDefaultRequestProperties(item.request.headers(item.url))
         ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(source)).build().apply {
             val media=MediaItem.Builder().setUri(item.url)
             when(item.kind){

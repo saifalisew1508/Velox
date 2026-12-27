@@ -26,4 +26,14 @@ class LinkPolicyTest {
         assertFalse(usesHttp("https://example.org/?url=http://a", null))
         assertNull(resolveMediaRedirect("https://example.org", "http://other.org"))
     }
+
+    @Test fun mediaRequestsUseOriginOnlyAndDoNotDowngradeSecureReferrers() {
+        val request = MediaRequestContext("https://example.org:8443/private?q=session#fragment", "Velox")
+        assertEquals("https://example.org:8443/", request.headers("https://media.test")["Referer"])
+        assertFalse(request.headers("http://media.test").containsKey("Referer"))
+        assertFalse(MediaRequestContext("https://u:p@host.test/").headers().containsKey("Referer"))
+        assertEquals("Velox", request.headers("http://media.test")["User-Agent"])
+        assertEquals("https://media.test/next", resolveMediaRedirect("https://media.test/file", "/next"))
+        assertNull(resolveMediaRedirect("https://media.test/file", "HTTP://media.test/file"))
+    }
 }

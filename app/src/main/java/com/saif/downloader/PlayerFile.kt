@@ -20,12 +20,15 @@ import kotlin.coroutines.resumeWithException
 // Never persist signed links in WorkManager input, history or notification text.
 internal object PlayerFiles {
     val pending=ConcurrentHashMap<Long,String>()
-    private suspend fun fetch(context:Context,url:String,control:TransferControl):WebResponse=withContext(Dispatchers.Main){
+    private suspend fun fetchOnce(
+        context: Context, url: String, control: TransferControl, privateMode: Boolean
+    ): WebResponse = withContext(Dispatchers.Main) {
         val executor=GeckoWebExecutor(GeckoHost.get(context))
         val request=WebRequest.Builder(url).method("GET").build()
         val result=CompletableDeferred<WebResponse>()
         control.track(result) { result.completeExceptionally(TransferPaused()) }
-        val requestResult = executor.fetch(request, GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS)
+        val flags = GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS or GeckoWebExecutor.FETCH_FLAGS_NO_REDIRECTS
+        val requestResult = executor.fetch(request, if (privateMode) flags or GeckoWebExecutor.FETCH_FLAGS_PRIVATE else flags)
         try {
             requestResult.accept({ response ->
                 if (response == null) result.completeExceptionally(NetworkInterrupted())
@@ -46,10 +49,23 @@ internal object PlayerFiles {
         }
     }
 
+    private suspend fun fetch(context: Context, url: String, control: TransferControl, privateMode: Boolean): WebResponse {
+        var current = validatedUrl(url) ?: error("Invalid video link")
+        repeat(5) {
+            control.checkRunning()
+            val response = fetchOnce(context, current, control, privateMode)
+            if (response.statusCode !in 300..399) return response
+            val next = response.header("Location")
+            response.discardBody()
+            current = resolveMediaRedirect(current, next) ?: error("Insecure or invalid video redirect")
+        }
+        error("Too many video redirects")
+    }
+
     suspend fun save(context:Context,store:StreamStore,id:Long,record:JSONObject,control:TransferControl){
         val url=pending[id]?:error("Link expired. Start again from the video page.")
         store.update(id){it.put("status",DownloadManager.STATUS_RUNNING).put("detail","Connecting")}
-        val response = fetch(context, url, control)
+        val response = fetch(context, url, control, record.optBoolean("private"))
         control.track(response) { response.body?.close() }
         if(response.statusCode!=200 && response.statusCode!=206){
             response.discardBody()

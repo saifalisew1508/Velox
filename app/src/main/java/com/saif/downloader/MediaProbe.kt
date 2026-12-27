@@ -14,7 +14,7 @@ object MediaProbe {
             c.connectTimeout=4500;c.readTimeout=4500;c.instanceFollowRedirects=false
             c.requestMethod=method
             c.setRequestProperty("Accept-Encoding","identity")
-            request.headers().forEach{(name,value)->c.setRequestProperty(name,value)}
+            request.headers(url).forEach{(name,value)->c.setRequestProperty(name,value)}
             c.useCaches=false
             try {
                 val code=c.responseCode

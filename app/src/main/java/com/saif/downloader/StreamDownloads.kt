@@ -180,7 +180,7 @@ class StreamStore(private val context: Context) {
         val request=work(id)
         check(put(id,JSONObject().put("private",headers.privateMode).put("url",url).put("title",safeFileName(title.ifBlank{"Video"}))
             .put("dashKey",headers.dashKey).put("audioTrack",headers.audioTrack).put("directPair",headers.directPair)
-            .put("location",AppSettings(context).destination()).put("referer",headers.referer).put("userAgent",headers.userAgent).put("work",request.id.toString()).put("status",DownloadManager.STATUS_PENDING))) { "Could not securely record transfer" }
+            .put("location",AppSettings(context).destination()).put("referer",publicOrigin(headers.referer)).put("userAgent",headers.userAgent).put("work",request.id.toString()).put("status",DownloadManager.STATUS_PENDING))) { "Could not securely record transfer" }
         WorkManager.getInstance(context).enqueue(request)
         return id
     }
@@ -213,7 +213,7 @@ class StreamStore(private val context: Context) {
         val id=synchronized(lock){var key=-System.currentTimeMillis();while(get(key)!=null)key--;key}
         val request=work(id)
         check(put(id,JSONObject().put("private",headers.privateMode).put("file",true).put("url",url).put("title",name).put("mime",mime?:"application/octet-stream")
-            .put("location",location).put("referer",headers.referer).put("userAgent",headers.userAgent)
+            .put("location",location).put("referer",publicOrigin(headers.referer)).put("userAgent",headers.userAgent)
             .put("work",request.id.toString()).put("status",DownloadManager.STATUS_PENDING))) { "Could not securely record transfer" }
         WorkManager.getInstance(context).enqueue(request)
         return id
@@ -399,7 +399,8 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
         repeat(5){
             val c=URL(current).openConnection() as HttpURLConnection
             c.instanceFollowRedirects=false;c.connectTimeout=15000;c.readTimeout=20000
-            requestContext.headers().forEach{(name,value)->c.setRequestProperty(name,value)}
+            c.useCaches = false
+            requestContext.headers(current).forEach{(name,value)->c.setRequestProperty(name,value)}
             c.setRequestProperty("Accept-Encoding","identity")
             if(span!=null)c.setRequestProperty("Range","bytes=${span.first}-${span.last}")
             else if(offset>0){
@@ -530,7 +531,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
         var startDenied = false
         try {
             try {
-                setForeground(foreground(record.optString("title")))
+                setForeground(foreground(if (record.optBoolean("private")) "Private download" else record.optString("title")))
             } catch (failure: Exception) {
                 if (Build.VERSION.SDK_INT < 31 || generateSequence<Throwable>(failure) { it.cause }
                         .none { it is android.app.ForegroundServiceStartNotAllowedException }) throw failure
