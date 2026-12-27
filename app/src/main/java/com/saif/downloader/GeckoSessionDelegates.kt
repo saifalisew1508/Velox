@@ -61,13 +61,13 @@ internal fun GeckoBrowser.bindSessionDelegates(
         }
     session.scrollDelegate =
         object : GeckoSession.ScrollDelegate {
+            private val toolbar = ToolbarScroll()
             private val afterScroll = Runnable {
                 if (!isClosed() && tab === tabs.getOrNull(selected)) tab.captureVersion++
             }
 
             override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
-                if (scrollY < 30 || scrollY < tab.scrolled - 5) tab.hideToolbar = false
-                else if (scrollY > 150 && scrollY > tab.scrolled + 5) tab.hideToolbar = true
+                tab.hideToolbar = toolbar.hidden(tab.scrolled, scrollY, tab.hideToolbar)
                 if (
                     !privateMode && scrollY != tab.scrolled && tab === tabs.getOrNull(selected)
                 ) {

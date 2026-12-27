@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -167,7 +168,6 @@ internal fun BrowserChrome(
 
     @Composable
     fun bar() {
-        if (hidden) return
         val swipe =
             Modifier.pointerInput(tab, group, editing) {
                 awaitEachGesture {
@@ -206,10 +206,12 @@ internal fun BrowserChrome(
                 .padding(start = if (home || editing) 6.dp else 0.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!home && !editing)
-                IconButton(onClick = { browser.home() }, modifier = Modifier.width(40.dp)) {
-                    Icon(Icons.Default.Home, "Home", Modifier.size(21.dp), tint = tint)
-                }
+            Box(Modifier.addressActions()) {
+                if (!home && !editing)
+                    IconButton(onClick = { browser.home() }, modifier = Modifier.width(40.dp)) {
+                        Icon(Icons.Default.Home, "Home", Modifier.size(21.dp), tint = tint)
+                    }
+            }
             Box(
                 Modifier.weight(1f)
                     .height(maxOf(34.dp, with(LocalDensity.current) { 28.sp.toDp() }))
@@ -370,75 +372,77 @@ internal fun BrowserChrome(
                         }
                 }
             }
-            if (editing)
-                IconButton(
-                    onClick = {
-                        focus.clearFocus()
-                        browser.newTab(privateMode = tab.privateMode)
-                        browser.focusAddress = true
-                    },
-                ) {
-                    Icon(Icons.Default.Add, "New tab", tint = tint)
-                }
-            else if (!home && shortcut != "None" && shortcut != "Homepage")
-                IconButton(
-                    modifier = Modifier.width(40.dp),
-                    onClick = {
-                        when (shortcut) {
-                            "Share" -> share()
-                            "Add bookmark" -> {
-                                settings.save(
-                                    "bookmarks",
-                                    listOf(tab.url) + settings.values("bookmarks"),
-                                )
-                                android.widget.Toast.makeText(
-                                        context,
-                                        "Bookmarked",
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    )
-                                    .show()
-                            }
-                            "Translate" -> open("Translate page")
-                            "Homepage" -> browser.home()
-                            "Back" -> browser.goBack(tab)
-                            "Summarize page" -> open("Summary")
-                            else -> browser.newTab(privateMode = tab.privateMode)
-                        }
-                    },
-                ) {
-                    Icon(
-                        when (shortcut) {
-                            "Share" -> Icons.Default.Share
-                            "Add bookmark" -> Icons.Default.Star
-                            "Translate" -> Icons.Default.Edit
-                            "Homepage" -> Icons.Default.Home
-                            "Back" -> Icons.Default.ArrowBack
-                            "Summarize page" -> Icons.Default.List
-                            else -> Icons.Default.Add
+            Row(Modifier.addressActions(), verticalAlignment = Alignment.CenterVertically) {
+                if (editing)
+                    IconButton(
+                        onClick = {
+                            focus.clearFocus()
+                            browser.newTab(privateMode = tab.privateMode)
+                            browser.focusAddress = true
                         },
-                        shortcut,
-                        tint = tint,
-                    )
-                }
-            if (!editing)
-                IconButton(
-                    onClick = {
-                        open("Tabs")
-                    },
-                    modifier = Modifier.width(42.dp).semantics { contentDescription = "Tabs" },
-                ) {
-                    Text(
-                        browser.tabs.count { it.privateMode == tab.privateMode }.toString(),
-                        Modifier.border(1.8.dp, tint, RoundedCornerShape(6.dp))
-                            .padding(horizontal = 7.dp),
-                        color = tint,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            if (!editing)
-                IconButton(modifier = Modifier.width(36.dp), onClick = { open("Menu") }) {
-                    Icon(Icons.Default.MoreVert, "Browser menu", tint = tint)
-                }
+                    ) {
+                        Icon(Icons.Default.Add, "New tab", tint = tint)
+                    }
+                else if (!home && shortcut != "None" && shortcut != "Homepage")
+                    IconButton(
+                        modifier = Modifier.width(40.dp),
+                        onClick = {
+                            when (shortcut) {
+                                "Share" -> share()
+                                "Add bookmark" -> {
+                                    settings.save(
+                                        "bookmarks",
+                                        listOf(tab.url) + settings.values("bookmarks"),
+                                    )
+                                    android.widget.Toast.makeText(
+                                            context,
+                                            "Bookmarked",
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        )
+                                        .show()
+                                }
+                                "Translate" -> open("Translate page")
+                                "Homepage" -> browser.home()
+                                "Back" -> browser.goBack(tab)
+                                "Summarize page" -> open("Summary")
+                                else -> browser.newTab(privateMode = tab.privateMode)
+                            }
+                        },
+                    ) {
+                        Icon(
+                            when (shortcut) {
+                                "Share" -> Icons.Default.Share
+                                "Add bookmark" -> Icons.Default.Star
+                                "Translate" -> Icons.Default.Edit
+                                "Homepage" -> Icons.Default.Home
+                                "Back" -> Icons.Default.ArrowBack
+                                "Summarize page" -> Icons.Default.List
+                                else -> Icons.Default.Add
+                            },
+                            shortcut,
+                            tint = tint,
+                        )
+                    }
+                if (!editing)
+                    IconButton(
+                        onClick = {
+                            open("Tabs")
+                        },
+                        modifier = Modifier.width(42.dp).semantics { contentDescription = "Tabs" },
+                    ) {
+                        Text(
+                            browser.tabs.count { it.privateMode == tab.privateMode }.toString(),
+                            Modifier.border(1.8.dp, tint, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 7.dp),
+                            color = tint,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                if (!editing)
+                    IconButton(modifier = Modifier.width(36.dp), onClick = { open("Menu") }) {
+                        Icon(Icons.Default.MoreVert, "Browser menu", tint = tint)
+                    }
+            }
         }
     }
     @Composable
@@ -464,7 +468,7 @@ internal fun BrowserChrome(
     val stripBottom = settings.choice("tabLocation", "Top") == "Bottom"
     @Composable
     fun strip() {
-        if (!hidden && settings.flag("tabBar", false)) {
+        if (settings.flag("tabBar", false)) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                 group.forEach { item ->
                     FilterChip(
@@ -486,11 +490,14 @@ internal fun BrowserChrome(
     }
     Column(
         Modifier.fillMaxSize()
+            .clipToBounds()
             .background(backdrop)
             .modeReveal(tab.privateMode, if (tab.privateMode) Color(0xff39215f) else colors.background),
     ) {
-        if (!stripBottom) strip()
-        if (!bottom) bar()
+        ToolbarDock(visible = !hidden, bottom = false) {
+            if (!stripBottom) strip()
+            if (!bottom) bar()
+        }
         if (dialog == "Find in page") {
             var query by remember { mutableStateOf("") }
             DisposableEffect(tab) { onDispose { tab.session.finder.clear() } }
@@ -534,20 +541,22 @@ internal fun BrowserChrome(
             }
             results()
         }
-        if (bottom) bar()
-        if (stripBottom) strip()
-        if (!hidden && !editing && settings.choice("layoutBar", "Simple") == "Expanded") {
-            Row(
-                Modifier.fillMaxWidth().background(colors.surface),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                IconButton(onClick = { browser.goBack(tab) }, enabled = browser.canReturn(tab)) {
-                    Icon(Icons.Default.ArrowBack, "Back")
+        ToolbarDock(visible = !hidden, bottom = true) {
+            if (bottom) bar()
+            if (stripBottom) strip()
+            if (!editing && settings.choice("layoutBar", "Simple") == "Expanded") {
+                Row(
+                    Modifier.fillMaxWidth().background(colors.surface),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    IconButton(onClick = { browser.goBack(tab) }, enabled = browser.canReturn(tab)) {
+                        Icon(Icons.Default.ArrowBack, "Back")
+                    }
+                    IconButton(onClick = { tab.session.goForward() }, enabled = tab.forward) {
+                        Icon(Icons.Default.ArrowForward, "Forward")
+                    }
+                    IconButton(onClick = { open("Downloads") }) { DownloadGlyph(colors.onSurface) }
                 }
-                IconButton(onClick = { tab.session.goForward() }, enabled = tab.forward) {
-                    Icon(Icons.Default.ArrowForward, "Forward")
-                }
-                IconButton(onClick = { open("Downloads") }) { DownloadGlyph(colors.onSurface) }
             }
         }
     }
