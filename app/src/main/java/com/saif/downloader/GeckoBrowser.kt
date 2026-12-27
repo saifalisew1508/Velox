@@ -2,29 +2,10 @@ package com.saif.downloader
 
 import android.content.Context
 import android.net.Uri
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import org.mozilla.geckoview.*
-import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import org.mozilla.geckoview.*
 
 internal fun socialPage(url:String):Boolean{
     val host=validatedUrl(url)?.let{Uri.parse(it).host?.lowercase()}?:return false
@@ -33,7 +14,6 @@ internal fun socialPage(url:String):Boolean{
     }&&!isVideoRequest(url)&&mediaSuffix(url) !in listOf("png","jpg","webp","jpeg")
 }
 
-private const val MEDIA_EXTENSION="media-bridge@android-downloader.local"
 internal object GeckoHost {
     private var runtime:GeckoRuntime?=null
     fun get(context:Context):GeckoRuntime{
@@ -42,43 +22,6 @@ internal object GeckoHost {
         if(AppSettings(context).flag("siteIsolation",false))builder.fissionEnabled(true)
         return GeckoRuntime.create(context.applicationContext,builder.build()).also{runtime=it}
     }
-}
-
-class GeckoTab(val session:GeckoSession, initial:String, val privateMode:Boolean){
-    internal var surface by mutableStateOf(TabSurface.initial(initial,false))
-    internal var openerKey:String?=null
-    val previewKey=java.util.UUID.randomUUID().toString()
-    var url by mutableStateOf(initial)
-    var title by mutableStateOf("")
-    var back by mutableStateOf(false)
-    var forward by mutableStateOf(false)
-    var videoPresent by mutableStateOf(false)
-    var playerSeconds by mutableStateOf<Double?>(null)
-    var playerPage:String?=null
-    var feedMode by mutableStateOf(false)
-    var missingCurrent by mutableStateOf(false)
-    var slots by mutableStateOf<Map<String,Int>>(emptyMap())
-    fun resetFeed(){playerSeconds=null;playerPage=null;videoPresent=false;feedMode=false;missingCurrent=false;slots=emptyMap()}
-    val sources=mutableStateMapOf<String,MediaLinkResult>()
-    internal val cache=PageProbeCache()
-    var desktop by mutableStateOf(false)
-    var previewImage by mutableStateOf<android.graphics.Bitmap?>(null)
-    var waitingForBridge=false
-    var generation=0
-    var lastUse=System.currentTimeMillis()
-    var loadProgress by mutableIntStateOf(100)
-    var captureVersion by mutableIntStateOf(0)
-    var snapshotSerial=0L
-    var scrolled=0
-    var hideToolbar by mutableStateOf(false)
-    var favicon:String?=null
-    var deferredLoad=false
-    var pageTitle by mutableStateOf("")
-    var pagePoster by mutableStateOf<String?>(null)
-    var sourceLanguage by mutableStateOf("")
-    var offeredUrl=""
-    var offerTranslation by mutableStateOf(false)
-    var highlights by mutableStateOf("")
 }
 
 class GeckoBrowser(private val context:Context,private val settings:AppSettings){
@@ -279,84 +222,15 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
         settings.save("gecko_times",normal.filter{validatedUrl(it.url)!=null}.mapIndexed{i,t->"$i|"+t.lastUse})
         settings.save("gecko_labels",normal.filter{validatedUrl(it.url)!=null}.mapIndexed{i,t->"$i|"+t.title.take(120)})
     }
-    private fun attachBridge(tab:GeckoTab,ext:WebExtension){
-        tab.session.webExtensionController.setMessageDelegate(ext,object:WebExtension.MessageDelegate{
-            override fun onMessage(nativeApp:String,message:Any,sender:WebExtension.MessageSender):GeckoResult<Any>?{
-                if (closed || tab !in tabs || nativeApp != "downloader" || sender.session !== tab.session ||
-                    sender.environmentType != WebExtension.MessageSender.ENV_TYPE_CONTENT_SCRIPT ||
-                    !sender.webExtension.isBuiltIn || sender.webExtension.id != MEDIA_EXTENSION || message !is JSONObject) return null
-                val page = sender.url
-                if (!acceptsBridgeMessage(message, page, tab.url, sender.isTopLevel)) return null
-                if(message.optBoolean("preloadAllowed"))return GeckoResult.fromValue<Any>(
-                    !tab.privateMode && tab===tabs.getOrNull(selected) && page==tab.url && settings.flag("preload",true))
-                if(message.optBoolean("allowHighlights"))return GeckoResult.fromValue<Any>(page==tab.url && settings.toolEnabled("summaries"))
-                if(message.has("highlights")&&page==tab.url&&settings.toolEnabled("summaries")){tab.highlights=message.optString("highlights").take(1400);return null}
-                if(message.has("pageTitle")){
-                    if(page.substringBefore("#")==tab.url.substringBefore("#") && message.optString("pageUrl").substringBefore("#")==page.substringBefore("#")){
-                        tab.favicon=bridgeUrl(message.optString("pageIcon"))
-                        tab.pageTitle=message.optString("pageTitle").take(160)
-                        tab.pagePoster=bridgeUrl(message.optString("pagePoster"))
-                    }
-                    return null
-                }
-                val array=message.optJSONArray("media")?:return null
-                val info=message.optJSONObject("windowInfo")
-                if(info!=null){
-                    val top=sender.isTopLevel
-                    val visible=info.optBoolean("video")
-                    if((visible && (top || !tab.videoPresent)) || tab.playerPage==page || (!tab.videoPresent && top)){
-                        tab.playerPage=if(visible)page else null
-                        tab.playerSeconds=info.optDouble("seconds").takeIf{visible&&it.isFinite()&&it>0}
-                        tab.videoPresent=info.optBoolean("video")
-                        tab.feedMode=info.optBoolean("feed")&&tab.videoPresent
-                        tab.missingCurrent=info.optBoolean("missing")
-                        tab.slots=buildMap{
-                            for(j in 0 until minOf(5,array.length())){
-                                val row=array.optJSONObject(j)?:continue
-                                val url=bridgeUrl(row.optString("url"))?:continue
-                                put(url,row.optInt("slot"))
-                            }
-                        }
-                    }
-                }
-                for(i in 0 until array.length()){
-                    val item=array.optJSONObject(i)?:continue
-                    val link=bridgeUrl(item.optString("url"))?:continue
-                    if(AdBlock.blocked(link,AdBlock.host(tab.url),settings))continue
-                    val type=if(item.optString("type")=="Image")"Image" else if(item.optString("type")=="HLS"||mediaSuffix(link)=="m3u8")"HLS" else if(item.optString("type")=="DASH"||mediaSuffix(link)=="mpd")"DASH" else "Video"
-                    val height=normalizedHeight(item.optInt("height").takeIf{it in 1..32768})
-                    val width=item.optInt("width").takeIf{it in 1..32768}
-                    val secs=item.optDouble("duration").takeIf{it.isFinite()&&it>0}
-                    val frame=item.optString("frame").takeIf{it.startsWith("data:image/jpeg;base64,")&&it.length<80000}
-                    val poster=bridgeUrl(item.optString("poster"))
-                    val audio=bridgeUrl(item.optString("audioTrack"))?.takeIf{
-                        item.optBoolean("published") && type=="Video" &&
-                            Uri.parse(it).host?.endsWith(".googlevideo.com")==true &&
-                            Uri.parse(link).host?.endsWith(".googlevideo.com")==true
-                    }
-                    val media=MediaLinkResult(link,type,
-                        playerGroup=item.optString("playerGroup").takeIf{it.isNotBlank()&&it.length<=80}?.let{"$page#$it"},
-                        sourceQuality=item.optInt("sourceQuality").takeIf{it in 1..16384},
-                        backupPoster=bridgeUrl(item.optString("backupPoster")),
-                        published=item.optBoolean("published"),bytes=item.optLong("bytes").takeIf{it>0},inferred=item.optBoolean("inferred"),hintSeconds=item.optDouble("hintSeconds").takeIf{it.isFinite()&&it>0},title=item.optString("title").take(160).ifBlank{mediaFileTitle(link)},thumbnail=poster,thumbnailFrame=frame,duration=secs,width=width,height=height,playback=item.optBoolean("playback"),request=MediaRequestContext(publicOrigin(page),item.optString("agent").take(500),audio,audio!=null,privateMode=tab.privateMode))
-                    val key=link+":"+(height?:0)
-                    // Replace the early no-metadata observation rather than duplicating it.
-                    val previous=tab.sources[key]?:if(height!=null)tab.sources.remove(link+":0") else null
-                    if(height==null&&tab.sources.values.any{it.url==link&&it.height!=null})continue
-                    if(!media.playback&&tab.sources[key]?.playback==true)continue
-                    if(previous?.published==true&&!media.published&&!media.playback)continue
-                    val merged=if(previous==null)media else media.copy(
-                        playerGroup=media.playerGroup?:previous.playerGroup,sourceQuality=media.sourceQuality?:previous.sourceQuality,
-                        backupPoster=media.backupPoster?:previous.backupPoster,
-                        bytes=media.bytes?:previous.bytes,title=media.title.takeUnless{it==mediaFileTitle(link)}?:previous.title,
-                        thumbnail=poster?:previous.thumbnail,thumbnailFrame=frame?:previous.thumbnailFrame)
-                    if (previous == null && tab.sources.size >= 256) continue
-                    if(tab.sources[key]!=merged && (info==null || previous==null || !previous.playback))tab.sources[key]=merged
-                }
-                return null
-            }
-        },"downloader")
+
+    private fun attachBridge(tab: GeckoTab, ext: WebExtension) {
+        bindMediaBridge(
+            tab, ext, settings,
+            isOpen = { !closed && tab in tabs },
+            isSelected = { tab === tabs.getOrNull(selected) }
+        )
     }
+
     internal fun extensionTab()=createTab("",current.privateMode,true)
     fun newTab(url:String="",privateMode:Boolean=false){
         createTab(url,privateMode,false)
@@ -553,195 +427,4 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
         persist()
     }
     fun close(){dismissUndo();closed=true;extension?.setMessageDelegate(null,"velox_filter");addons.close();handler.removeCallbacks(startWaiting);attachment?.discardBody();attachment=null;fileScope.coroutineContext[kotlinx.coroutines.Job]?.cancel();tabs.forEach{it.session.close()};tabs.clear();controller.setPromptDelegate(null)}
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun GeckoBrowserPanel(browser:GeckoBrowser,settings:AppSettings,onPage:(String)->Unit,onQuit:()->Unit,onSettings:()->Unit,onLegacy:()->Unit,onVerifiedDownload:(MediaLinkResult)->Unit,onStream:(String,String,MediaRequestContext)->Unit){
-    val tab=browser.current
-    val hostWindow=(LocalContext.current as? android.app.Activity)?.window
-    var dialog by remember(tab){mutableStateOf("")}
-    val shield = tab.privateMode || (dialog == "Tabs" && browser.tabs.any { it.privateMode })
-    DisposableEffect(shield,hostWindow){
-        val secure=android.view.WindowManager.LayoutParams.FLAG_SECURE
-        val added=shield && !settings.flag("privateScreens",false) && ((hostWindow?.attributes?.flags?:0) and secure)==0
-        if(added)hostWindow?.addFlags(secure)
-        onDispose{if(added)hostWindow?.clearFlags(secure)}
-    }
-    LaunchedEffect(tab){browser.loadRestored(tab);browser.tabs.forEach{browser.controller.setTabActive(it.session,it==tab)}}
-    var preview by remember(tab){mutableStateOf<MediaLinkResult?>(null)}
-    var results by remember(tab,tab.url){mutableStateOf<List<MediaLinkResult>>(emptyList())}
-    var revision by remember(tab){mutableIntStateOf(0)}
-    var busy by remember(tab){mutableStateOf(false)}
-    fun find(force:Boolean=false){
-        if(force){tab.cache.clear();results=emptyList();revision++}
-        dialog="Media"
-    }
-    val slots=tab.slots
-    val secondsNow=tab.playerSeconds
-    val sources=if(dialog=="Media")tab.sources.values.filter{
-        !tab.feedMode || slots.isEmpty() || it.url in slots || (tab.missingCurrent && it.kind in listOf("HLS","DASH","Video"))
-    } else emptyList()
-    fun ordered(items:Collection<MediaLinkResult>):List<MediaLinkResult>{
-        val grouped=groupSources(items)
-        val slotOrder=mapOf(0 to 0,-1 to 1,-2 to 2,1 to 3,2 to 4)
-        val sorted=grouped.sortedWith(compareBy<MediaLinkResult>{
-            when{
-                slots[it.url]==0 -> 0
-                tab.missingCurrent && it.published && it.verified -> 1
-                tab.missingCurrent && it.verified && it.kind in listOf("HLS","DASH") && it.variants.isNotEmpty() &&
-                    secondsNow!=null && it.duration!=null && kotlin.math.abs(it.duration-secondsNow)<1.5 -> 2
-                else -> 3+(slots[it.url]?.let{slot->slotOrder[slot]}?:5)
-            }
-        }.thenByDescending{it.playerFile||it.verified}.thenByDescending{it.variants.isNotEmpty()}
-            .thenByDescending{it.height?:0}.thenByDescending{it.duration?:0.0})
-        return if(tab.feedMode)sorted.distinctBy{it.url}.take(5) else sorted
-    }
-    LaunchedEffect(tab,tab.url,dialog,revision,sources,slots,secondsNow){
-        if(dialog!="Media")return@LaunchedEffect
-        val generation=tab.generation
-        val observed=sources.filterNot{AdBlock.blocked(it.url,AdBlock.host(tab.url),settings)}
-            .sortedWith(compareByDescending<MediaLinkResult>{it.playback}.thenByDescending{it.duration?:0.0})
-        val known=linkedMapOf<Triple<String,Int?,Int?>,MediaLinkResult>()
-        fun append(item:MediaLinkResult){
-            val key=Triple(item.finalUrl?:item.url,item.width,item.height)
-            if(known[key]==null||known[key]?.verified==false&&item.verified)known[key]=item
-        }
-        // Skip preliminary GETs for loaded progressive files, including extensionless player endpoints.
-        val playerUrls=observed.filter{it.progressivePlayer()}.map{it.url}.toSet()
-        val pending=observed.filter{source->
-            if(source.url in playerUrls){
-                if(source.playback)append(source.copy(playerFile=true))
-                return@filter false
-            }
-            val cached=tab.cache.get(source)
-            if(cached!=null)append(cached)
-            cached==null
-        }
-        results=ordered(known.values)
-        busy=pending.isNotEmpty()
-        try{
-            for(batch in pending.chunked(settings.choice("parallel","3").toIntOrNull()?.coerceIn(1,4)?:3)){
-                if(tab.generation!=generation)break
-                val checked=batch.map{source->async(Dispatchers.IO){source to MediaProbe.enrich(source)}}.awaitAll()
-                if(tab.generation!=generation)break
-                for((source,result) in checked){
-                    tab.cache.put(source,result)
-                    append(result)
-                }
-                results=ordered(known.values)
-            }
-        }finally{busy=false}
-    }
-    BackHandler(tab.surface==TabSurface.WEB){browser.goBack(tab)}
-    if(dialog=="VPN/DNS"){
-        NetworkScreen(browser,settings){dialog=""}
-        return
-    }
-    if(dialog=="History"||dialog=="Bookmarks"){
-        LibraryScreen(browser,settings,dialog){dialog=""}
-        return
-    }
-    ExtensionPopup(browser.addons)
-    if(dialog=="Extensions"){
-        GeckoExtensions(browser,onClose={dialog=""})
-        return
-    }
-    BrowserChrome(browser,settings,dialog,{action->
-        dialog=""
-        when(action){
-            "Settings"->onSettings()
-            "Ad blocking"->{browser.startSection="Ad blocking";onSettings()}
-            "Search settings"->{browser.startSection="Search";onSettings()}
-            "Tab settings"->{browser.startSection="Tabs";onSettings()}
-            "Customize homepage"->{browser.startSection="Homepage";onSettings()}
-            "Protection settings"->{browser.startSection="Enhanced Tracking Protection";onSettings()}
-            "Passwords"->{browser.startSection="Passwords and Autofill";onSettings()}
-            "Quit"->onQuit()
-            "Downloads","Files"->onPage(action)
-            "Legacy browser"->onLegacy()
-            "Find media"->find()
-            else->dialog=action
-        }
-    })
-    browser.attachment?.let { response ->
-        if (browser.attachmentTab === tab) SiteDownload(browser, response) { onPage("Downloads") }
-        else LaunchedEffect(response, tab) {
-            if (browser.attachment === response) {
-                response.discardBody()
-                browser.attachment = null
-                browser.attachmentTab = null
-            }
-        }
-    }
-    if(dialog=="Protection")ModalBottomSheet(onDismissRequest={dialog=""}){
-        Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally){
-            coil.compose.AsyncImage(R.drawable.velox,null,Modifier.size(54.dp))
-            Text("Privacy report",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.padding(12.dp))
-            Text("Tracking protection · "+settings.choice("protection","Standard"))
-            Text("HTTPS-Only Mode · "+settings.httpsMode)
-            Text("Secure DNS · "+settings.dnsLevel())
-            if(tab.url.isNotBlank()){
-                var report by remember(tab,tab.url){mutableStateOf("Reading blocking log…")}
-                LaunchedEffect(tab,tab.url){
-                    browser.runtime.contentBlockingController.getLog(tab.session).accept({entries->
-                        val blocked=entries.orEmpty().mapNotNull{entry->
-                            val count=entry.blockingData.filter{it.blocked}.sumOf{it.count}
-                            if(count>0)entry.origin to count else null
-                        }
-                        report="Blocked events · "+blocked.sumOf{it.second}+"\n"+blocked.joinToString("\n"){it.first+" · "+it.second}
-                    },{report="Blocking log unavailable"})
-                }
-                Text(report,Modifier.heightIn(max=210.dp).verticalScroll(rememberScrollState()),style=MaterialTheme.typography.bodySmall)
-            }
-            TextButton(onClick={dialog="";browser.startSection="Enhanced Tracking Protection";onSettings()}){Text("Manage protection")}
-        }
-    }
-    if(dialog=="Media")ModalBottomSheet(onDismissRequest={dialog=""},containerColor=MaterialTheme.colorScheme.background,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
-        Column(Modifier.fillMaxWidth().padding(16.dp)){
-            val cards=remember(results,slots){fileCards(results,slots.entries.firstOrNull{it.value==0}?.key)}
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                Text(if(busy)"Checking media…" else if(results.isEmpty()) "Media" else "Media · ${cards.size}",
-                    Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
-                if(!busy)TextButton(onClick={find(true)}){Text("Rescan")}
-            }
-            if(!busy&&results.isEmpty()&&!tab.missingCurrent)
-                Text(if(tab.videoPresent)"No supported media source found." else "Play a video to check available files.")
-            if(!busy&&results.isNotEmpty()&&results.none{it.verified||it.playerFile}){
-                if(results.any{it.failure?.contains("403")==true}){
-                    Text("Access denied. Refresh the page and play the video again, or use the site’s Download button.",style=MaterialTheme.typography.bodySmall)
-                    TextButton(onClick={dialog="";results=emptyList();browser.reload()}){Text("Refresh page")}
-                }else Text("No downloadable source verified.",style=MaterialTheme.typography.bodySmall)
-            }
-            if(!tab.videoPresent&&socialPage(tab.url)&&results.isEmpty()&&!busy)Text("Play the post or open its photo. Available files appear here automatically.")
-            if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-            LazyColumn(Modifier.heightIn(max=480.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                if(tab.missingCurrent&&!busy&&results.isEmpty())item{Text("This player may use separate fragments or restricted media. Try the site’s download option.")}
-                items(cards,key={"${it.primary.url}|${it.primary.width}|${it.primary.height}"}){card->
-                    val item=card.primary
-                    when(val slot=slots[item.url]){
-                        null->if(item.published)Text("Current post",color=MaterialTheme.colorScheme.primary) else Unit
-                        0->Text("Now playing",color=MaterialTheme.colorScheme.primary)
-                        else->Text(if(slot<0)"Previous "+(-slot) else "Next "+slot)
-                    }
-                    val seconds=item.duration
-                    val hint=item.hintSeconds
-                    val mismatch=item.inferred&&seconds!=null&&hint!=null&&kotlin.math.abs(seconds-hint)>maxOf(3.0,seconds*.02)
-                    val display=when{
-                        mismatch->item.copy(title=mediaFileTitle(item.url),thumbnail=null,thumbnailFrame=null,backupPoster=null)
-                        item.playback||item.inferred||item.playerFile||item.kind in listOf("HLS","DASH")->{
-                            val fallback=tab.pageTitle.ifBlank{tab.title}.trim().take(160)
-                            val usable=fallback.isNotBlank()&&!fallback.startsWith("http",true)&&fallback!=mediaFileTitle(item.url)
-                            val generic=item.title.isBlank()||item.title==mediaFileTitle(item.url)||item.title.lowercase() in listOf("player","video","video player")
-                            item.copy(title=if(generic&&usable)fallback else item.title,
-                                thumbnail=item.thumbnail?:tab.pagePoster,
-                                backupPoster=item.backupPoster?:tab.pagePoster)
-                        }
-                        else->item
-                    }
-                    MediaResultCard(display,{dialog="";onVerifiedDownload(it)},{preview=it;dialog=""},{url,title,request->dialog="";onStream(url,title,request)},card.choices)}
-            }
-        }
-    }
-    preview?.let{MediaPreview(it){preview=null}}
 }
