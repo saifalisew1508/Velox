@@ -100,7 +100,8 @@ class StreamStore(private val context: Context) {
             val j=JSONObject(raw)
             Transfer(id,j.optString("title"),j.optString("url"),j.optString("mime","video/mp2t"),j.optInt("status",DownloadManager.STATUS_PENDING),
                 0,j.optLong("bytes"),j.optLong("total",-1),!j.optBoolean("player")&&!j.optBoolean("file"),j.optString("detail").takeIf{it.isNotBlank()},
-                !j.optBoolean("restartRequired") && j.has("output") && j.optLong("bytes")>0 && (j.optInt("next")>0 || j.optString("validator").isNotEmpty()),
+                !j.optBoolean("restartRequired") && (j.has("trackSet") ||
+                    (j.has("output") && j.optLong("bytes")>0 && (j.optInt("next")>0 || j.optString("validator").isNotEmpty()))),
                 site=j.optString("site"),icon=j.optString("icon")).also{cachedRows[id]=raw to it}
         }
     }
@@ -178,9 +179,10 @@ class StreamStore(private val context: Context) {
         val request=work(id)
         if(restart){
             job.optString("output").takeIf{it.isNotBlank()}?.let{removeOutput(context,Uri.parse(it))}
-            listOf("output","identity","next","validator","bytes","total","restartRequired").forEach{job.remove(it)}
+            trackDirectory(context.cacheDir, id).deleteRecursively()
+            listOf("output","identity","next","validator","bytes","total","restartRequired","paired","trackSet","Video","Audio").forEach{job.remove(it)}
             if(job.optBoolean("player"))PlayerFiles.pending[id]=link
-        }else check(!job.optBoolean("restartRequired") && job.has("output") && job.optLong("bytes")>0){"No saved partial file"}
+        }else check(!job.optBoolean("restartRequired") && (job.has("trackSet") || (job.has("output") && job.optLong("bytes")>0))){"No saved partial file"}
         job.put("recover",true).put("pause",false).put("work",request.id.toString())
             .put("status",DownloadManager.STATUS_PENDING).put("detail","Queued")
         check(put(id,job))
@@ -238,6 +240,7 @@ class StreamStore(private val context: Context) {
         }
         synchronized(lock){prefs.edit().remove(id.toString()).commit()}
         synchronized(lock) { active[record.optString("work")] }?.stop()
+        trackDirectory(context.cacheDir, id).deleteRecursively()
         record.optString("work").takeIf{it.isNotBlank()}?.let{WorkManager.getInstance(context).cancelWorkById(UUID.fromString(it))}
         record.optString("output").takeIf{it.isNotBlank()}?.let{runCatching{removeOutput(context,Uri.parse(it))}}
     }
@@ -383,30 +386,13 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
     private suspend fun muxMp4(folder:File,video:ClearPlaylist,audio:ClearPlaylist?,direct:Boolean):File{
         folder.deleteRecursively()
         check(folder.mkdirs()){"Cannot create track cache"}
-        store.update(id) { job ->
-            job.put("paired",true).put("bytes",0)
-            if (job.optBoolean("pause")) throw TransferPaused()
-        }
-        var count=0L
-        suspend fun track(name:String,playlist:ClearPlaylist):File{
-            val links=playlist.ordered()
-            val file=File(folder,name)
-            file.outputStream().use{out->
-                for((i,batch) in links.chunked(3).withIndex()){
-                    control.checkRunning()
-                    val chunks=orderedBatch(batch){fetchSegment(it,folder,false)}
-                    for(chunk in chunks){
-                        coroutineContext.ensureActive()
-                        chunk.inputStream().use{count+=it.copyTo(out,65536)}
-                        chunk.delete()
-                    }
-                    store.update(id){it.put("bytes",count).put("detail","$name · ${minOf((i+1)*3,links.size)} / ${links.size}")}
-                }
-            }
-            return file
-        }
-        val picture=track("Video",video)
-        val sound=audio?.let{track("Audio",it)}
+        val tracks = TrackCache(
+            trackDirectory(applicationContext.cacheDir, id), store, id, control,
+            { url, offset, key -> connection(url, offset, key) }, ::disconnect
+        ) { part -> fetchSegment(part, folder, false) }
+        tracks.prepare(video, audio)
+        val picture = tracks.save("Video", video)
+        val sound = audio?.let { tracks.save("Audio", it) }
         control.checkRunning()
         coroutineContext.ensureActive()
         store.update(id){it.put("detail","Combining video and audio")}
@@ -424,11 +410,11 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
         }
         val copied=mux("copy")
         coroutineContext.ensureActive()
+        control.checkRunning()
         check(copied || mux("aac")){
             "Cannot combine these tracks into MP4. Try another quality."
         }
-        picture.delete()
-        sound?.delete()
+        control.checkRunning()
         return output
     }
     private fun foreground(title:String):ForegroundInfo {
@@ -461,20 +447,8 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                 check(validatedUrl(link)!=null){"Original link unavailable"}
                 val c=connection(link,offset,key)
                 try{
-                    val tag=if(c.contentEncoding.isNullOrBlank() || c.contentEncoding.equals("identity",true))
-                        validator(c.getHeaderField("ETag"),c.getHeaderField("Last-Modified")) else null
-                    val total=if(offset>0){
-                        if (!c.contentEncoding.isNullOrBlank() && !c.contentEncoding.equals("identity",true))
-                            throw RestartRequired("Cannot resume encoded response. Choose Restart.")
-                        remainingTotal(c.responseCode,c.getHeaderField("Content-Range"),offset,record.optLong("total"),key,tag,c.contentLengthLong)
-                            ?: throw RestartRequired("Server cannot resume this file. Choose Restart.")
-                    }else{
-                        when (c.responseCode) {
-                            200 -> c.contentLengthLong
-                            206 -> fullFileRange(c.getHeaderField("Content-Range")) ?: error("Partial file received")
-                            else -> error("Invalid download response")
-                        }
-                    }
+                    val tag = c.transferValidator()
+                    val total = c.transferLength(offset, record.optLong("total", -1), key, tag)
                     val declared=record.getString("mime")
                     val reported=c.contentType?.substringBefore(';')?.trim()
                     val mime=reported?.takeUnless{it.equals("application/octet-stream",true)}?:declared
@@ -564,7 +538,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                 coroutineContext.ensureActive()
                 control.checkRunning()
                 val filename=record.optString("title").take(140)+"-"+(-id).toString().takeLast(6)+".mp4"
-                val dest=createOutput(applicationContext,record.optString("location","External storage"),filename,"video/mp4")
+                val dest=output ?: createOutput(applicationContext,record.optString("location","External storage"),filename,"video/mp4")
                 output=dest
                 store.update(id){it.put("output",dest.toString()).put("mime","video/mp4").put("detail","Saving MP4")}
                 checkNotNull(resolver.openOutputStream(dest,"wt")).use{out->
@@ -580,11 +554,13 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                     }
                 }
                 coroutineContext.ensureActive()
+                control.checkRunning()
                 finishOutput(applicationContext,dest)
                 store.update(id){it.put("status",DownloadManager.STATUS_SUCCESSFUL).put("bytes",joined.length())
                     .put("total",joined.length()).put("detail","")}
                 return@withContext Result.success()
             }
+            if (record.has("trackSet")) throw RestartRequired("Media tracks changed. Choose Restart.")
             val mime=if(playlist.init!=null)"video/mp4"else "video/mp2t"
             val extension=if(playlist.init!=null)".mp4"else ".ts"
             val links=playlist.ordered()
@@ -657,7 +633,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                 }
                 if (!keep) {
                     it.remove("output")
-                    it.put("bytes", 0)
+                    if (!it.has("trackSet")) it.put("bytes", 0)
                 } else if (actual > 0 && (it.optBoolean("player") || it.optBoolean("file"))) {
                     it.put("bytes", actual)
                 }
@@ -672,6 +648,10 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                 control.stop()
                 if (record.optBoolean("attachment")) Attachments.close(id)
                 folder.deleteRecursively()
+                val saved = store.get(id)
+                if (saved == null || saved.optInt("status") == DownloadManager.STATUS_SUCCESSFUL) {
+                    trackDirectory(applicationContext.cacheDir, id).deleteRecursively()
+                }
             } finally {
                 store.end(id, workerParamsId.toString())
             }
