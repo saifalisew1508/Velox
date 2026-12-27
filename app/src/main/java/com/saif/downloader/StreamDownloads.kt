@@ -81,12 +81,12 @@ class StreamStore(private val context: Context) {
     internal fun begin(id: Long, workId: String, control: TransferControl): JSONObject? = synchronized(lock) {
         val job = get(id) ?: return@synchronized null
         if (!job.runnableBy(workId)) return@synchronized null
+        if (workId in active) throw TransferStillClosing()
         if (job.optBoolean("pause")) {
             job.markPaused()
             check(put(id, job))
             return@synchronized null
         }
-        if (workId in active) throw TransferStillClosing()
         active[workId] = control
         job
     }
@@ -399,6 +399,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                 val buf=ByteArray(64*1024)
                 while(true){
                     coroutineContext.ensureActive()
+                    control.checkRunning()
                     val n=networkRead { input.read(buf) }
                     if(n<0)break
                     if(n==0)continue
@@ -431,11 +432,20 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
         val extra=if(sound==null)emptyArray<String>() else arrayOf(*inputs,"-i",sound.absolutePath)
         val audioMap=if(sound==null)"0:a:0?" else "1:a:0"
         fun mux(codec:String):Boolean{
-            val session=com.arthenica.ffmpegkit.FFmpegKit.executeWithArguments(arrayOf(
+            val session=com.arthenica.ffmpegkit.FFmpegSession.create(arrayOf(
                 "-v","error","-nostdin","-y",*inputs,"-i",picture.absolutePath,
                 *extra,"-map","0:v:0","-map",audioMap,"-c:v","copy","-c:a",codec,
                 "-movflags","+faststart","-f","mp4",output.absolutePath))
-            return com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode)&&output.length()>0
+            // Track the specific native session, never cancel other conversions.
+            control.track(session) { session.cancel() }
+            try {
+                control.checkRunning()
+                com.arthenica.ffmpegkit.FFmpegKitConfig.ffmpegExecute(session)
+                control.checkRunning()
+                return com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode) && output.length() > 0
+            } finally {
+                control.forget(session)
+            }
         }
         val copied=mux("copy")
         coroutineContext.ensureActive()
@@ -489,6 +499,8 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                 return@withContext Result.success()
             }
             if(record.optBoolean("file") || (record.optBoolean("player") && output!=null)){
+                store.update(id) { it.put("status", DownloadManager.STATUS_RUNNING).put("detail", "Connecting") }
+                control.checkRunning()
                 val old=output
                 val key=record.optString("validator")
                 val offset=if(old==null)0L else resolver.openFileDescriptor(old,"r")?.use{it.statSize}?:-1L
@@ -708,8 +720,9 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             val keep = latest != null && partial != null && actual != 0L
             if (!keep) partial?.let { runCatching { removeOutput(applicationContext, it) } }
             if (e is CancellationException) throw e
-            PlayerFiles.pending.remove(id)
             store.update(id) {
+                if (it.optBoolean("pause") || !it.runnableBy(workerParamsId.toString())) return@update
+                PlayerFiles.pending.remove(id)
                 if (e is RestartRequired || (e is MediaHttpException && e.code == 416)) {
                     it.put("restartRequired", true)
                 }

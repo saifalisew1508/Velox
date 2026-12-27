@@ -25,8 +25,9 @@ internal object PlayerFiles {
         val request=WebRequest.Builder(url).method("GET").build()
         val result=CompletableDeferred<WebResponse>()
         control.track(result) { result.completeExceptionally(TransferPaused()) }
+        val requestResult = executor.fetch(request, GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS)
         try {
-            executor.fetch(request, GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS).accept({ response ->
+            requestResult.accept({ response ->
                 if (response == null) result.completeExceptionally(NetworkInterrupted())
                 else if (!result.complete(response)) response.discardBody()
             }, { error ->
@@ -41,6 +42,7 @@ internal object PlayerFiles {
         } finally {
             control.forget(result)
             result.cancel()
+            if (result.isCancelled) runCatching { requestResult.cancel() }
         }
     }
 
