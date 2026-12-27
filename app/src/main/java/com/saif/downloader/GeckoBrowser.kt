@@ -1,14 +1,13 @@
 package com.saif.downloader
 
 import android.content.Context
-import android.net.Uri
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
 import org.json.JSONObject
 import org.mozilla.geckoview.*
 
 internal fun socialPage(url: String): Boolean {
-    val host = validatedUrl(url)?.let { Uri.parse(it).host?.lowercase() } ?: return false
+    val host = validatedUrl(url)?.let { java.net.URI(it).host.lowercase() } ?: return false
     return listOf(
             "instagram.com",
             "facebook.com",
