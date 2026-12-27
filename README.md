@@ -44,6 +44,8 @@ The GeckoView browser opens with a compact toolbar, selectable search provider, 
 
 Play a permitted video, then tap the movable media button. Observed qualities are retained in each page session. Successful and failed probes are cached until reload, navigation or Rescan. Media discovery ignores recognized ad containers and blocked domains. Direct downloads and clear VOD HLS are supported, including separate audio groups on Android. Separate-track DASH, live or protected streams and server-denied downloads are not supported. Local MP4 conversion depends on device codecs.
 
+The [Android security review](docs/android-security.md) covers HTTPS defaults, HTTP download prompts, Keystore migration, private downloads and the FFmpeg dependency. See the [change and test guide](docs/android-security-checks.md) for individual commits. New profiles start with HTTPS-Only for all Gecko tabs. Change this in **Settings → Privacy and security → HTTPS-Only Mode** when a site requires HTTP.
+
 ### Build and test
 
 Use Gradle 9.6.0, JDK 17 and Android SDK 37.2. Minimum API 29, target 36.
