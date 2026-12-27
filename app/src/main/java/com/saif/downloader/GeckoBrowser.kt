@@ -330,7 +330,7 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
                         playerGroup=item.optString("playerGroup").takeIf{it.isNotBlank()&&it.length<=80}?.let{"$page#$it"},
                         sourceQuality=item.optInt("sourceQuality").takeIf{it in 1..16384},
                         backupPoster=validatedUrl(item.optString("backupPoster")),
-                        published=item.optBoolean("published"),bytes=item.optLong("bytes").takeIf{it>0},inferred=item.optBoolean("inferred"),hintSeconds=item.optDouble("hintSeconds").takeIf{it.isFinite()&&it>0},title=item.optString("title").take(160).ifBlank{mediaFileTitle(link)},thumbnail=poster,thumbnailFrame=frame,duration=secs,width=width,height=height,playback=item.optBoolean("playback"),request=MediaRequestContext(publicOrigin(page),item.optString("agent").take(500),audio,audio!=null))
+                        published=item.optBoolean("published"),bytes=item.optLong("bytes").takeIf{it>0},inferred=item.optBoolean("inferred"),hintSeconds=item.optDouble("hintSeconds").takeIf{it.isFinite()&&it>0},title=item.optString("title").take(160).ifBlank{mediaFileTitle(link)},thumbnail=poster,thumbnailFrame=frame,duration=secs,width=width,height=height,playback=item.optBoolean("playback"),request=MediaRequestContext(publicOrigin(page),item.optString("agent").take(500),audio,audio!=null,privateMode=tab.privateMode))
                     val key=link+":"+(height?:0)
                     // Replace the early no-metadata observation rather than duplicating it.
                     val previous=tab.sources[key]?:if(height!=null)tab.sources.remove(link+":0") else null
@@ -433,7 +433,7 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
         }
         session.contentDelegate=object:GeckoSession.ContentDelegate{
             override fun onExternalResponse(session:GeckoSession,response:WebResponse){
-                if(closed||tab !in tabs||attachment!=null||response.fullLength()==null||response.body==null||validatedUrl(response.uri)==null){
+                if(closed||tab !== tabs.getOrNull(selected)||attachment!=null||response.fullLength()==null||response.body==null||validatedUrl(response.uri)==null){
                     response.discardBody()
                     if(!closed)android.widget.Toast.makeText(context,when{
                         attachment!=null->"Confirm the pending download first"
@@ -515,6 +515,11 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
     fun closeTab(index:Int,allowUndo:Boolean=false){
         val old=tabs.getOrNull(index)?:return
         if(allowUndo)dismissUndo()
+        if (attachmentTab === old) {
+            attachment?.discardBody()
+            attachment = null
+            attachmentTab = null
+        }
         val active=current
         val count=tabs.size
         if(active===old&&tabs.none{it!==old&&it.privateMode==old.privateMode})newTab(privateMode=old.privateMode)
@@ -546,14 +551,15 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
 fun GeckoBrowserPanel(browser:GeckoBrowser,settings:AppSettings,onPage:(String)->Unit,onQuit:()->Unit,onSettings:()->Unit,onLegacy:()->Unit,onVerifiedDownload:(MediaLinkResult)->Unit,onStream:(String,String,MediaRequestContext)->Unit){
     val tab=browser.current
     val hostWindow=(LocalContext.current as? android.app.Activity)?.window
-    DisposableEffect(tab.privateMode,hostWindow){
+    var dialog by remember(tab){mutableStateOf("")}
+    val shield = tab.privateMode || (dialog == "Tabs" && browser.tabs.any { it.privateMode })
+    DisposableEffect(shield,hostWindow){
         val secure=android.view.WindowManager.LayoutParams.FLAG_SECURE
-        val added=tab.privateMode && !settings.flag("privateScreens",false) && ((hostWindow?.attributes?.flags?:0) and secure)==0
+        val added=shield && !settings.flag("privateScreens",false) && ((hostWindow?.attributes?.flags?:0) and secure)==0
         if(added)hostWindow?.addFlags(secure)
         onDispose{if(added)hostWindow?.clearFlags(secure)}
     }
     LaunchedEffect(tab){browser.loadRestored(tab);browser.tabs.forEach{browser.controller.setTabActive(it.session,it==tab)}}
-    var dialog by remember(tab){mutableStateOf("")}
     var preview by remember(tab){mutableStateOf<MediaLinkResult?>(null)}
     var results by remember(tab,tab.url){mutableStateOf<List<MediaLinkResult>>(emptyList())}
     var revision by remember(tab){mutableIntStateOf(0)}
@@ -649,7 +655,16 @@ fun GeckoBrowserPanel(browser:GeckoBrowser,settings:AppSettings,onPage:(String)-
             else->dialog=action
         }
     })
-    browser.attachment?.let{SiteDownload(browser,it){onPage("Downloads")}}
+    browser.attachment?.let { response ->
+        if (browser.attachmentTab === tab) SiteDownload(browser, response) { onPage("Downloads") }
+        else LaunchedEffect(response, tab) {
+            if (browser.attachment === response) {
+                response.discardBody()
+                browser.attachment = null
+                browser.attachmentTab = null
+            }
+        }
+    }
     if(dialog=="Protection")ModalBottomSheet(onDismissRequest={dialog=""}){
         Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally){
             coil.compose.AsyncImage(R.drawable.velox,null,Modifier.size(54.dp))

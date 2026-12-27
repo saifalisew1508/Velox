@@ -34,12 +34,13 @@ internal fun CompactDownload(
     val scope=rememberCoroutineScope()
     val id=entry.id
     val colors=MaterialTheme.colorScheme
-    val links=LiveTransfers.links[id]
+    val links=LiveTransfers.links[id]?.takeUnless { entry.privateDownload }
     val direct=entry.url.ifBlank { links?.link.orEmpty() }
     val source=links?.page.orEmpty()
     val video=entry.kind==MediaKind.VIDEO
     val paused=entry.pausedStream
-    val resumeFailed=entry.failed && entry.canContinue && direct.isNotEmpty()
+    val canRetry = entry.hasRecoveryLink || direct.isNotEmpty()
+    val resumeFailed=entry.failed && entry.canContinue && canRetry
     val needsQuality = paused && entry.qualities.isNotEmpty()
     val control=id<0 && !needsQuality && (resumeFailed || paused || entry.status==DownloadManager.STATUS_RUNNING)
     val action=if(paused || resumeFailed)"Resume" else "Pause"
@@ -151,13 +152,15 @@ internal fun CompactDownload(
                 if (needsQuality) option("Choose quality", Icons.Default.PlayArrow) { dialog = "Choose quality" }
                 if(control)DropdownMenuItem(text={Text(action)},onClick={menu=false;toggle()},enabled=!busy && !entry.label.startsWith("Pausing"))
                 if(entry.failed){
-                    if(id<0 && direct.isNotBlank())option("Restart from beginning",Icons.Default.Refresh){dialog="Restart download?"}
-                    if(id>=0 || direct.isBlank() || source.isNotBlank() || entry.site.isNotBlank())
+                    if(id<0 && canRetry)option("Restart from beginning",Icons.Default.Refresh){dialog="Restart download?"}
+                    if(!entry.privateDownload && (id>=0 || !canRetry || source.isNotBlank() || entry.site.isNotBlank()))
                         option(if(id>=0)"Retry" else "Reopen source",Icons.Default.Refresh,retry)
                 }
                 if(entry.complete && id<0)option("Rename",Icons.Default.Edit){name=entry.name;dialog="Rename"}
-                option(linkLabel,Icons.Default.Share){dialog=linkLabel}
-                option("Source URL",Icons.Default.Search){dialog="Source URL"}
+                if (!entry.privateDownload) {
+                    option(linkLabel,Icons.Default.Share){dialog=linkLabel}
+                    option("Source URL",Icons.Default.Search){dialog="Source URL"}
+                }
                 option("Properties",Icons.Default.Info){dialog="Properties"}
                 if(entry.complete){
                     option("Open with another app",Icons.Default.ArrowForward,::openWith)
@@ -202,7 +205,7 @@ internal fun CompactDownload(
                         }
                         info?.let{Text(it)}
                     }
-                    if(entry.failed && direct.isBlank())Text("Original link unavailable. Reopen the website to retry.")
+                    if(entry.failed && !canRetry)Text("Original link unavailable. Reopen the website to retry.")
                     else if(entry.failed && !resumeFailed)Text("No verifiable partial file. Restart will download from the beginning.")
                     if(entry.active && !entry.stream && id<0)Text("Resume needs a valid link and a server that supports byte ranges. Temporary links expire when Velox closes.")
                 }

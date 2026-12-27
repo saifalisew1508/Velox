@@ -153,11 +153,15 @@ class StreamStore(private val context: Context) {
                 j.markPaused()
                 check(put(id, j))
             }
-            Transfer(id,j.optString("title"),j.optString("url"),j.optString("mime","video/mp2t"),j.optInt("status",DownloadManager.STATUS_PENDING),
+            val hidden = j.optBoolean("private")
+            val source = j.optString("url")
+            Transfer(id,j.optString("title"),if (hidden) "" else source,j.optString("mime","video/mp2t"),j.optInt("status",DownloadManager.STATUS_PENDING),
                 0,j.optLong("bytes"),j.optLong("total",-1),!j.optBoolean("player")&&!j.optBoolean("file"),j.optString("detail").takeIf{it.isNotBlank()},
                 !j.optBoolean("restartRequired") && (j.has("trackSet") ||
                     (j.has("output") && j.optLong("bytes")>0 && (j.optInt("next")>0 || j.optString("validator").isNotEmpty()))),
-                site=j.optString("site"),icon=j.optString("icon"),qualities=j.qualityChoices(),
+                site=if (hidden) "" else j.optString("site"),icon=if (hidden) "" else j.optString("icon"),
+                qualities=j.qualityChoices(), privateDownload=hidden,
+                hasRecoveryLink=source.isNotBlank() || LiveTransfers.links[id] != null,
                 httpDownload=usesHttp(j.optString("url"),j.optString("audioTrack"),
                     PlayerFiles.pending[id], LiveTransfers.links[id]?.link)).also {
                     if (!j.optBoolean("sourceLocked")) cachedRows[id] = (prefs.getString(key, null) ?: raw) to it
@@ -174,7 +178,7 @@ class StreamStore(private val context: Context) {
         headers.audioTrack?.let{require(validatedUrl(it)!=null){"Invalid audio URL"}}
         val id=synchronized(lock){var id=-System.currentTimeMillis();while(get(id)!=null)id--;id}
         val request=work(id)
-        check(put(id,JSONObject().put("url",url).put("title",safeFileName(title.ifBlank{"Video"}))
+        check(put(id,JSONObject().put("private",headers.privateMode).put("url",url).put("title",safeFileName(title.ifBlank{"Video"}))
             .put("dashKey",headers.dashKey).put("audioTrack",headers.audioTrack).put("directPair",headers.directPair)
             .put("location",AppSettings(context).destination()).put("referer",headers.referer).put("userAgent",headers.userAgent).put("work",request.id.toString()).put("status",DownloadManager.STATUS_PENDING))) { "Could not securely record transfer" }
         WorkManager.getInstance(context).enqueue(request)
@@ -189,7 +193,7 @@ class StreamStore(private val context: Context) {
         }
         // The connection is already open. Do not wait for a new network constraint.
         val request=requestFor(id).build()
-        val job=JSONObject().put("file",true).put("attachment",true).put("title",name).put("mime",mime)
+        val job=JSONObject().put("private",privateMode).put("file",true).put("attachment",true).put("title",name).put("mime",mime)
             .put("total",length).put("location",settings.destination()).put("folder",settings.destinationLabel())
             .put("work",request.id.toString()).put("status",DownloadManager.STATUS_PENDING)
         LiveTransfers.links[id]=LiveTransfers.Links(response.uri, page.takeUnless { privateMode })
@@ -208,7 +212,7 @@ class StreamStore(private val context: Context) {
     fun enqueueFile(url:String,name:String,mime:String?,location:String,headers:MediaRequestContext):Long{
         val id=synchronized(lock){var key=-System.currentTimeMillis();while(get(key)!=null)key--;key}
         val request=work(id)
-        check(put(id,JSONObject().put("file",true).put("url",url).put("title",name).put("mime",mime?:"application/octet-stream")
+        check(put(id,JSONObject().put("private",headers.privateMode).put("file",true).put("url",url).put("title",name).put("mime",mime?:"application/octet-stream")
             .put("location",location).put("referer",headers.referer).put("userAgent",headers.userAgent)
             .put("work",request.id.toString()).put("status",DownloadManager.STATUS_PENDING))) { "Could not securely record transfer" }
         WorkManager.getInstance(context).enqueue(request)
@@ -219,7 +223,7 @@ class StreamStore(private val context: Context) {
         val request=work(id)
         val title=safeFileName(item.title.substringBefore('?').ifBlank{"Video"}).take(42)+(item.fileQuality()?.let{" "+it+"p"}?:"")
         PlayerFiles.pending[id]=item.url
-        check(put(id,JSONObject().put("player",true).put("title",title).put("mime","video/mp4")
+        check(put(id,JSONObject().put("private",item.request.privateMode).put("player",true).put("title",title).put("mime","video/mp4")
             .put("location",AppSettings(context).destination()).put("work",request.id.toString()).put("status",DownloadManager.STATUS_PENDING))) { "Could not securely record transfer" }
         WorkManager.getInstance(context).enqueue(request)
         return id
@@ -236,6 +240,7 @@ class StreamStore(private val context: Context) {
     fun recover(id:Long,restart:Boolean)=synchronized(lock){
         val job=get(id)?:error("Download no longer exists")
         check(job.optInt("status")==DownloadManager.STATUS_FAILED){"Download is no longer failed"}
+        check(!job.optBoolean("sourceLocked")) { "Unable to unlock the download source" }
         val link=job.optString("url").ifBlank{LiveTransfers.links[id]?.link.orEmpty()}
         check(validatedUrl(link)!=null){"Reopen the source page to obtain a fresh download link"}
         val request=work(id)

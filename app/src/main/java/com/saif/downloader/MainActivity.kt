@@ -145,10 +145,10 @@ class MainActivity : ComponentActivity() {
             val approveBrowserDownload = rememberDownloadApproval(locked)
             fun queue(link:String,title:String?=null,request:MediaRequestContext=MediaRequestContext(),direct:MediaLinkResult?=null) {
                 val tab = if (geckoEnabled) gecko.value.current else null
-                val privateMode = tab?.privateMode == true
+                val privateMode = tab?.privateMode == true || (direct?.request ?: request).privateMode
                 val source = if (privateMode) null else tab?.url ?: browser.url
                 val icon = if (privateMode) null else tab?.favicon
-                val headers = direct?.request ?: request
+                val headers = (direct?.request ?: request).copy(privateMode = privateMode)
                 approveBrowserDownload(usesHttp(link, headers.audioTrack, direct?.url)) gate@{
                     val external = title == null && direct?.playerFile != true && mediaSuffix(link) !in setOf("m3u8", "mpd")
                     if (!privateMode && external && offerManager(link)) return@gate
@@ -156,7 +156,7 @@ class MainActivity : ComponentActivity() {
                         try {
                             withContext(Dispatchers.IO) {
                                 val jobId = when {
-                                    direct?.playerFile == true -> engine.enqueuePlayer(direct)
+                                    direct?.playerFile == true -> engine.enqueuePlayer(direct.copy(request = headers))
                                     title != null -> engine.enqueueStream(link, title, headers)
                                     else -> engine.enqueue(link, headers, direct?.title, direct?.mime)
                                 }
@@ -466,7 +466,7 @@ class MainActivity : ComponentActivity() {
                         items(filtered,key={it.id}){entry->
                             CompactDownload(entry,engine,settings.downloadDetails,!filesOnly,
                                 refresh={refresh()},notice={message->scope.launch{snack.showSnackbar(message)}},
-                                retry={if(entry.id>=0)download(entry.url) else {val page=LiveTransfers.links[entry.id]?.page?:entry.site.takeIf{it.isNotEmpty()}?.let{"https://$it"};if(page!=null)externalPage=page else Toast.makeText(this@MainActivity,"Original URL missing. Reopen the website.",1).show()}},
+                                retry={if(entry.id>=0)download(entry.url) else {val page=LiveTransfers.links[entry.id]?.page?.takeUnless { entry.privateDownload } ?: entry.site.takeIf{it.isNotEmpty()}?.let{"https://$it"};if(page!=null)externalPage=page else Toast.makeText(this@MainActivity,"Original URL missing. Reopen the website.",1).show()}},
                                 convert={convertUri=engine.localUri(entry.id);converter=true},
                                 forget={forget(entry)},delete={deleting=entry})
                         }

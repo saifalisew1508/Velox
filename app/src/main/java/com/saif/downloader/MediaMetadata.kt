@@ -28,7 +28,8 @@ fun normalizedHeight(height:Int?):Int?=height?.let { h -> listOf(144,240,360,480
 fun mediaFileTitle(url:String):String=runCatching{URI(url).path.trimEnd('/').substringAfterLast('/').take(160)}.getOrDefault("").ifBlank{"Media file"}
 
 data class MediaRequestContext(val referer:String?=null,val userAgent:String?=null,
-    val audioTrack:String?=null,val directPair:Boolean=false,val dashKey:String?=null){
+    val audioTrack:String?=null,val directPair:Boolean=false,val dashKey:String?=null,
+    val privateMode: Boolean = false){
     fun headers():Map<String,String> = buildMap {
         referer?.takeIf{validatedUrl(it)!=null && it.none{c->c.isISOControl()}}?.let{put("Referer",it)}
         userAgent?.take(500)?.takeIf{it.none{c->c.isISOControl()}}?.let{put("User-Agent",it)}
