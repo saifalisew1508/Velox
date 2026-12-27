@@ -31,9 +31,11 @@ private fun connect(url:String,accept:String):HttpsURLConnection{
 }
 private suspend fun downloadApk(context:Context,release:ReleaseInfo,progress:(Int)->Unit):File=withContext(Dispatchers.IO){
     val dir=File(context.cacheDir,"updates").apply{mkdirs()}
-    val target=File(dir,"Velox-${release.version}.apk")
-    val temp=File.createTempFile("update",".apk",dir)
+    val verified = File(dir, "verified")
+    check(verified.isDirectory || verified.mkdirs())
+    val target = File(verified, "Velox-${release.version}.apk")
     val connection=connect(release.url,"application/octet-stream")
+    val temp=File.createTempFile("update",".apk",dir)
     try{
         val sha=MessageDigest.getInstance("SHA-256")
         require(connection.responseCode==200)
@@ -86,6 +88,12 @@ internal val LocalUpdateCheck=staticCompositionLocalOf<()->Unit>{{}}
     var pct by remember{mutableIntStateOf(0)}
     var note by remember{mutableStateOf("")}
     var apk by remember{mutableStateOf<File?>(null)}
+    LaunchedEffect(current) {
+        val keep = apk
+        withContext(Dispatchers.IO) {
+            runCatching { pruneUpdates(File(context.cacheDir, "updates"), current, System.currentTimeMillis(), keep) }
+        }
+    }
     fun install(){
         val file=apk?:return
         try{
