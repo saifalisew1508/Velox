@@ -92,6 +92,7 @@ private fun RowScope.Capsule(
     icon: Int, title: String, status: String, active: Boolean,
     longLabel: String? = null, hold: (() -> Unit)? = null, click: () -> Unit
 ) {
+    val tick = rememberTick()
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < .45f
     val accent = if (dark) Color(0xFF88E6FF) else Color(0xFF064AA5)
@@ -100,7 +101,11 @@ private fun RowScope.Capsule(
         else if (active) Color(0xFFD4EAFF) else colors.surfaceVariant
     Column(
         Modifier.weight(1f).glassMotion().combinedClickable(
-            role = Role.Button, onLongClickLabel = longLabel, onLongClick = hold, onClick = click
+            role = Role.Button, onLongClickLabel = longLabel, onLongClick = hold,
+            onClick = {
+                tick()
+                click()
+            }
         ), horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(

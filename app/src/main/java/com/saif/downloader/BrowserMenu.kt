@@ -15,6 +15,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import org.mozilla.geckoview.GeckoSessionSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -23,7 +26,7 @@ internal fun BrowserMenu(
     browser: GeckoBrowser,
     settings: AppSettings,
     offerDefault: Boolean,
-    open: (String) -> Unit,
+    navigate: (String) -> Unit,
 ) {
     val tab = browser.current
     val context = LocalContext.current
@@ -46,6 +49,28 @@ internal fun BrowserMenu(
     }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val showDefault = remember(site) { !site && offerDefault }
+    val motion = LocalMotion.current
+    val scope = rememberCoroutineScope()
+    val dispatch by rememberUpdatedState(navigate)
+    var leaving by remember { mutableStateOf(false) }
+    // Local actions such as share and reload still run in the original click event.
+    // For a destination, finish the sheet's own transition before replacing the dialog.
+    val open: (String) -> Unit = { destination ->
+        if (!leaving) {
+            if (destination.isEmpty() || !motion.enabled) dispatch(destination)
+            else {
+                leaving = true
+                scope.launch {
+                    try {
+                        sheet.hide()
+                        if (!sheet.isVisible) dispatch(destination)
+                    } finally {
+                        leaving = false
+                    }
+                }
+            }
+        }
+    }
     @Composable
     fun RowScope.action(
         icon: ImageVector,
@@ -107,23 +132,24 @@ internal fun BrowserMenu(
         }
     }
     ModalBottomSheet(
-        onDismissRequest = { open("") },
+        onDismissRequest = { if (!leaving) dispatch("") },
         sheetState = sheet,
         containerColor = colors.background,
     ) {
-        // Keep a stable sheet height during entry. Attach wallpaper sampling only once it settles.
-        val plane = LocalPlane.current
+        // A modal lives in a separate window. Keep its glass edges and tint local to
+        // that window, without tracking the wallpaper position during drag or scroll.
         CompositionLocalProvider(
-            LocalPlane provides
-                if (
-                    sheet.currentValue == SheetValue.Expanded &&
-                        sheet.targetValue == SheetValue.Expanded
-                )
-                    plane
-                else null,
+            LocalPlane provides null,
+            LocalMotion provides motion.copy(liveGlass = false),
         ) {
             Column(
                 Modifier.fillMaxWidth()
+                    .pointerInput(leaving) {
+                        if (leaving) awaitPointerEventScope {
+                            while (true) awaitPointerEvent(PointerEventPass.Initial)
+                                .changes.forEach { it.consume() }
+                        }
+                    }
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
