@@ -484,8 +484,18 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                     "About Velox"->{
                         Option("Check for updates","Check the latest Velox release",LocalUpdateCheck.current)
                         Text("Velox "+context.packageManager.getPackageInfo(context.packageName,0).versionName,Modifier.padding(18.dp),style=MaterialTheme.typography.titleLarge)
-                        Option("FFmpegKit 6.1.1","LGPL v3 · Source and build information"){browser.newTab("https://github.com/moizhassankh/ffmpeg-kit-android-16KB");exit()}
-                        Option("LGPL v3","View license"){browser.newTab("https://www.gnu.org/licenses/lgpl-3.0.html");exit()}
+                        Option("FFmpegKit 6.1.1", "Android fork · Source and build information") {
+                            browser.newTab("https://github.com/moizhassankh/ffmpeg-kit-android-16KB/tree/0ea7de70ceb270dadb15e4468d94a7648babe1b3", browser.current.privateMode)
+                            exit()
+                        }
+                        Option("Bundled FFmpeg", "GNU GPL v3 or later · View license") {
+                            browser.newTab("https://www.gnu.org/licenses/gpl-3.0.html", browser.current.privateMode)
+                            exit()
+                        }
+                        Option("FFmpegKit wrapper", "GNU LGPL v3 · View license") {
+                            browser.newTab("https://www.gnu.org/licenses/lgpl-3.0.html", browser.current.privateMode)
+                            exit()
+                        }
                         Option("Mozilla GeckoView","Mozilla Public License 2.0"){browser.newTab("https://www.mozilla.org/MPL/2.0/");exit()}
                         Option("Source code"){browser.newTab("https://github.com/saifalisew1508/Velox");exit()}
                     }
