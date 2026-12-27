@@ -46,6 +46,7 @@ ffmpeg -hide_banner -loglevel error -f lavfi -i 'testsrc2=size=640x360:rate=12' 
 ffmpeg -hide_banner -loglevel error -f lavfi -i 'testsrc2=size=1280x720:rate=12' -t 2 -c:v libx264 -profile:v baseline -threads 2 -preset ultrafast -pix_fmt yuv420p -movflags +faststart "$fixture/sample720.mp4"
 ffmpeg -hide_banner -loglevel error -i "$fixture/sample.mp4" -frames:v 1 "$fixture/poster.jpg"
 ffmpeg -hide_banner -loglevel error -f lavfi -i 'testsrc2=size=320x180:rate=12' -t 6 -c:v libx264 -threads 2 -g 12 -sc_threshold 0 -preset ultrafast -f hls -hls_time 1 -hls_list_size 0 "$fixture/movie.m3u8"
+ffmpeg -hide_banner -loglevel error -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 -t 2 -c:a aac "$fixture/audio.m4a"
 cat > "$fixture/index.html" <<'HTML'
 <!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Color motion · Sample video</title>
@@ -60,10 +61,20 @@ sed 's|src="/sample.mp4"|src="/start.mp4"|' "$fixture/index.html" > "$fixture/pl
 python3 - "$fixture" >/tmp/downloader-fixture.log 2>&1 <<'PYTHON' &
 import os, re, sys, time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+with open(os.path.join(sys.argv[1], "resume.bin"), "wb") as payload:
+    payload.write(bytes(range(256)) * 1024)
 class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".ts": "video/mp2t", ".m3u8": "application/vnd.apple.mpegurl"}
     def send_head(self):
         self.remaining = None
+        if self.path == "/already-cached.mp4":
+            self.send_error(410)
+            return None
+        if self.path == "/resume.bin" and (
+            self.headers.get("Range") != "bytes=8192-" or self.headers.get("If-Range") != '"fixture-v1"'
+        ):
+            self.send_error(412)
+            return None
         if self.path.endswith(".ts"):
             time.sleep(0.8)
         if self.path == "/start.mp4":
@@ -85,6 +96,8 @@ class Handler(SimpleHTTPRequestHandler):
         f = open(path, "rb"); f.seek(start)
         self.remaining = end-start+1
         self.send_response(206)
+        if self.path == "/resume.bin":
+            self.send_header("ETag", '"fixture-v1"')
         self.send_header("Content-Type", self.guess_type(path))
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
@@ -126,6 +139,7 @@ if [[ "${VELOX_GLASS_TEST:-}" == "true" ]]; then
   test "$(find screenshots -maxdepth 1 -type f -name '*.png' | wc -l)" -ge 6
   exit 0
 fi
+bash scripts/download-restart-tests.sh "$fixture" "$logdir"
 run_test captureActualApp
 adb exec-out run-as com.saif.downloader cat files/verified-output.mp4 > "$fixture/downloaded.mp4"
 cmp "$fixture/sample.mp4" "$fixture/downloaded.mp4"
