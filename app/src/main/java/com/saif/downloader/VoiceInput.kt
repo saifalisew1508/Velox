@@ -18,7 +18,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
     var recognizer by remember{mutableStateOf<SpeechRecognizer?>(null)}
     val intent=remember{Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)}
-    fun notifyUser(text:String){android.widget.Toast.makeText(context,text,1).show()}
+    fun notifyUser(text:String){android.widget.Toast.makeText(context,text, android.widget.Toast.LENGTH_LONG).show()}
     fun stop(){val old=recognizer;recognizer=null;old?.destroy()}
     LifecycleResumeEffect(Unit){onPauseOrDispose{stop()}}
     val system=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){result->

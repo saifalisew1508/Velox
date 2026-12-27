@@ -118,7 +118,7 @@ internal fun BrowserMenu(browser:GeckoBrowser,settings:AppSettings,offerDefault:
                             entry(Icons.Default.Warning,"Report broken site"){open("Report site")}
                             entry(Icons.Default.Star,"Add to shortcuts"){
                                 settings.save("shortcuts",listOf(tab.url)+settings.values("shortcuts"))
-                                android.widget.Toast.makeText(context,"Shortcut saved",0).show();open("")
+                                android.widget.Toast.makeText(context,"Shortcut saved", android.widget.Toast.LENGTH_SHORT).show();open("")
                             }
                             entry(Icons.Default.Home,"Add app to Home screen"){open("Pin page")}
                             entry(Icons.Default.Add,"Save to collection"){open("Collections")}

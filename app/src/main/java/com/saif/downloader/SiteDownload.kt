@@ -123,7 +123,7 @@ internal fun SiteDownload(browser:GeckoBrowser,response:WebResponse,onQueued:()-
             if(browser.attachment!==response)return@TextButton
             val cm=context.getSystemService(android.net.ConnectivityManager::class.java)
             if(settings.wifiOnly&&cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)!=true){
-                cancel();Toast.makeText(context,"Connect to Wi-Fi to download",1).show()
+                cancel();Toast.makeText(context,"Connect to Wi-Fi to download", Toast.LENGTH_LONG).show()
             }else{
                 browser.attachment=null
                 val tab=browser.attachmentTab?:browser.current
@@ -137,7 +137,7 @@ internal fun SiteDownload(browser:GeckoBrowser,response:WebResponse,onQueued:()-
                         withContext(Dispatchers.Main){onQueued()}
                     }catch(e:Exception){
                         response.discardBody()
-                        withContext(Dispatchers.Main){Toast.makeText(context,"Cannot start download. Please try again.",1).show()}
+                        withContext(Dispatchers.Main){Toast.makeText(context,"Cannot start download. Please try again.", Toast.LENGTH_LONG).show()}
                     }
                 }
             }

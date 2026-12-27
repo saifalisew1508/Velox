@@ -80,7 +80,7 @@ private fun extension(name:String)=name.substringAfterLast('.',"").lowercase()
                 select(path)
                 removeCopy(context,previous)
             }catch(e:CancellationException){throw e}
-            catch(_:Exception){android.widget.Toast.makeText(context,"Choose a readable photo or video under 256 MB",1).show()}
+            catch(_:Exception){android.widget.Toast.makeText(context,"Choose a readable photo or video under 256 MB", android.widget.Toast.LENGTH_LONG).show()}
             finally{importing=false}
         }
     }
@@ -123,7 +123,7 @@ internal fun DrawScope.wallShade(dark:Boolean){
     val scene=LocalScene.current
     val frame=remember(name){mutableStateOf<ImageBitmap?>(null)}
     if(!enabled||!name.startsWith("file:"))return frame
-    fun failed(){android.widget.Toast.makeText(context,"Background unavailable. Choose another file in Customize.",1).show()}
+    fun failed(){android.widget.Toast.makeText(context,"Background unavailable. Choose another file in Customize.", android.widget.Toast.LENGTH_LONG).show()}
     if(extension(name) !in movies){
         LaunchedEffect(name){
             if(frame.value==null){

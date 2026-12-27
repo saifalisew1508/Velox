@@ -272,7 +272,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         Option("Add search widget to Home screen","Opens Velox with the keyboard ready"){
                             val manager=android.appwidget.AppWidgetManager.getInstance(context)
                             if(!manager.isRequestPinAppWidgetSupported||!manager.requestPinAppWidget(android.content.ComponentName(context,VeloxWidget::class.java),null,null))
-                                android.widget.Toast.makeText(context,"Add Velox from your launcher’s Widgets menu",1).show()
+                                android.widget.Toast.makeText(context,"Add Velox from your launcher’s Widgets menu", android.widget.Toast.LENGTH_LONG).show()
                         }
                         HorizontalDivider()
                         Text("Online suggestions",Modifier.padding(18.dp),style=MaterialTheme.typography.titleMedium)

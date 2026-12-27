@@ -181,7 +181,7 @@ class BrowserSession(private val context:Context,private val settings:AppSetting
                 if(validatedUrl(link)!=null)detectedDownload=MediaLinkResult(link,mediaFormat(link,mime),
                     title=attachmentName(link,disposition,mime),mime=mime,bytes=length.takeIf{it>0},
                     request=MediaRequestContext(publicOrigin(this.url),agent))
-                else android.widget.Toast.makeText(context,"Unsupported download link",1).show()
+                else android.widget.Toast.makeText(context,"Unsupported download link", android.widget.Toast.LENGTH_LONG).show()
             }
             this@BrowserSession.url.takeIf{it.isNotBlank()}?.let{loadUrl(webViewTarget(it,this@BrowserSession.settings.httpsMode))}
         }

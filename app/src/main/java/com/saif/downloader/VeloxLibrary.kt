@@ -27,7 +27,7 @@ internal fun defaultBrowser(context:Context){
 
 internal fun openDefaults(context:Context){
     runCatching{context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
-        .onFailure{android.widget.Toast.makeText(context,"Settings → Apps → Default apps → Browser app → Velox",1).show()}
+        .onFailure{android.widget.Toast.makeText(context,"Settings → Apps → Default apps → Browser app → Velox", android.widget.Toast.LENGTH_LONG).show()}
 }
 
 @Composable internal fun LibraryScreen(browser:GeckoBrowser,settings:AppSettings,name:String,close:()->Unit){

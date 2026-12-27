@@ -196,7 +196,7 @@ internal fun BrowserChrome(browser:GeckoBrowser,settings:AppSettings,dialog:Stri
             else if(!home&&shortcut!="None"&&shortcut!="Homepage")IconButton(modifier=Modifier.width(40.dp),onClick={
                 when(shortcut){
                     "Share"->share()
-                    "Add bookmark"->{settings.save("bookmarks",listOf(tab.url)+settings.values("bookmarks"));android.widget.Toast.makeText(context,"Bookmarked",0).show()}
+                    "Add bookmark"->{settings.save("bookmarks",listOf(tab.url)+settings.values("bookmarks"));android.widget.Toast.makeText(context,"Bookmarked", android.widget.Toast.LENGTH_SHORT).show()}
                     "Translate"->open("Translate page")
                     "Homepage"->browser.home()
                     "Back"->browser.goBack(tab)

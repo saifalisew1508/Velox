@@ -39,8 +39,8 @@ class MainActivity : ComponentActivity() {
     internal val siteAccess=SiteAccess(this)
     private val browserRequest=registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()){
         val roles=getSystemService(android.app.role.RoleManager::class.java)
-        if(roles.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER))Toast.makeText(this,"Velox is your default browser",0).show()
-        else Toast.makeText(this,"Default browser unchanged. You can also choose Velox in Default apps.",1).show()
+        if(roles.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER))Toast.makeText(this,"Velox is your default browser", Toast.LENGTH_SHORT).show()
+        else Toast.makeText(this,"Default browser unchanged. You can also choose Velox in Default apps.", Toast.LENGTH_LONG).show()
     }
     internal fun chooseBrowser(){
         val roles=getSystemService(android.app.role.RoleManager::class.java)
@@ -129,8 +129,8 @@ class MainActivity : ComponentActivity() {
                     val privateLink=b.current.privateMode||settings.flag("privateLinks",false)
                     if(b.tabs.count{it.privateMode==privateLink}<20){
                         b.newTab(externalPage,privateMode=privateLink)
-                        if(socialPage(externalPage))Toast.makeText(this@MainActivity,"Play the post, then tap the download arrow to see available media",1).show()
-                    }else android.widget.Toast.makeText(this@MainActivity,"Close a tab before opening another link",1).show()
+                        if(socialPage(externalPage))Toast.makeText(this@MainActivity,"Play the post, then tap the download arrow to see available media", Toast.LENGTH_LONG).show()
+                    }else android.widget.Toast.makeText(this@MainActivity,"Close a tab before opening another link", android.widget.Toast.LENGTH_LONG).show()
                     externalPage=""
                 }
             }
@@ -252,8 +252,8 @@ class MainActivity : ComponentActivity() {
                                 val manager=getSystemService(android.app.KeyguardManager::class.java)
                                 val prompt=manager.createConfirmDeviceCredentialIntent("Unlock Velox","Access private tabs")
                                 if(prompt!=null)runCatching{unlock.launch(prompt)}.onFailure{
-                                    Toast.makeText(this@MainActivity,"Unable to open device lock",1).show()
-                                }else Toast.makeText(this@MainActivity,"Device lock unavailable. Close Velox to discard private tabs.",1).show()
+                                    Toast.makeText(this@MainActivity,"Unable to open device lock", Toast.LENGTH_LONG).show()
+                                }else Toast.makeText(this@MainActivity,"Device lock unavailable. Close Velox to discard private tabs.", Toast.LENGTH_LONG).show()
                             }){Text("Unlock")}
                             TextButton(onClick={finishAndRemoveTask()}){Text("Close Velox and discard private tabs")}
                         }
@@ -428,7 +428,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if(!filesOnly)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     TextButton(onClick={showNew=!showNew}){Text(if(showNew)"Close" else "＋  New download")}
-                    TextButton(onClick={runCatching{startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS))}.onFailure{Toast.makeText(this@MainActivity,"Open Downloads in Files",0).show()}}){Text("Device downloads")}
+                    TextButton(onClick={runCatching{startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS))}.onFailure{Toast.makeText(this@MainActivity,"Open Downloads in Files", Toast.LENGTH_SHORT).show()}}){Text("Device downloads")}
                 }
                 if(filesOnly)TextButton(onClick={restoreFiles()},enabled=!scanning){
                     Text(if(scanning)"Checking Downloads/Velox…" else "Find saved files in Downloads/Velox")
@@ -466,7 +466,7 @@ class MainActivity : ComponentActivity() {
                         items(filtered,key={it.id}){entry->
                             CompactDownload(entry,engine,settings.downloadDetails,!filesOnly,
                                 refresh={refresh()},notice={message->scope.launch{snack.showSnackbar(message)}},
-                                retry={if(entry.id>=0)download(entry.url) else {val page=LiveTransfers.links[entry.id]?.page?.takeUnless { entry.privateDownload } ?: entry.site.takeIf{it.isNotEmpty()}?.let{"https://$it"};if(page!=null)externalPage=page else Toast.makeText(this@MainActivity,"Original URL missing. Reopen the website.",1).show()}},
+                                retry={if(entry.id>=0)download(entry.url) else {val page=LiveTransfers.links[entry.id]?.page?.takeUnless { entry.privateDownload } ?: entry.site.takeIf{it.isNotEmpty()}?.let{"https://$it"};if(page!=null)externalPage=page else Toast.makeText(this@MainActivity,"Original URL missing. Reopen the website.", Toast.LENGTH_LONG).show()}},
                                 convert = {
                                     scope.launch {
                                         val uri = withContext(Dispatchers.IO) {

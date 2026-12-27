@@ -1,6 +1,7 @@
 package com.saif.downloader
 
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.compose.foundation.clickable
 import android.webkit.CookieManager
 import androidx.compose.foundation.layout.*
@@ -158,7 +159,7 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
             settings.setDestination(uri.toString())
             destination=settings.destinationLabel()
             locationDialog=false
-        }.onFailure{android.widget.Toast.makeText(context,"Cannot use this folder. Choose another folder.",1).show()}
+        }.onFailure{android.widget.Toast.makeText(context,"Cannot use this folder. Choose another folder.", android.widget.Toast.LENGTH_LONG).show()}
     }
     val scope=rememberCoroutineScope()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -166,15 +167,23 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
             "Customize"->{
                 val packageManager=context.packageManager
                 fun iconComponent(name:String)=android.content.ComponentName(context,context.packageName+".Velox"+name)
-                var ice by remember{mutableStateOf(packageManager.getComponentEnabledSetting(iconComponent("Ice"))==1)}
+                var ice by remember{mutableStateOf(packageManager.getComponentEnabledSetting(iconComponent("Ice")) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED)}
                 Text("App icon",style=MaterialTheme.typography.titleMedium)
                 Row{
                     listOf("Default","Ice").forEach{label->
                         val light=label=="Ice"
                         TextButton(onClick={
                             if(light!=ice){
-                                packageManager.setComponentEnabledSetting(iconComponent(label),1,1)
-                                packageManager.setComponentEnabledSetting(iconComponent(if(light)"Default" else "Ice"),2,1)
+                                packageManager.setComponentEnabledSetting(
+                                    iconComponent(label),
+                                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                                    PackageManager.DONT_KILL_APP
+                                )
+                                packageManager.setComponentEnabledSetting(
+                                    iconComponent(if (light) "Default" else "Ice"),
+                                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                                    PackageManager.DONT_KILL_APP
+                                )
                                 ice=light
                             }
                         }){

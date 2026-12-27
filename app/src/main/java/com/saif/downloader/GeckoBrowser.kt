@@ -68,7 +68,7 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
         }catch(_:IllegalArgumentException){
             // A malformed saved custom URL must not force a silent plaintext fallback.
             applyDns("https://invalid.invalid/dns-query","Max",emptyList())
-            android.widget.Toast.makeText(context,"Invalid saved DNS. Choose a provider in Privacy and security.",1).show()
+            android.widget.Toast.makeText(context,"Invalid saved DNS. Choose a provider in Privacy and security.", android.widget.Toast.LENGTH_LONG).show()
         }
         applyPreferences()
         val urls=if(settings.restoreTabs)settings.values("gecko_tabs").filter{validatedUrl(it)!=null}.take(20)else emptyList()
@@ -203,7 +203,7 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
         if(settings.flag("quitPermissions",true))flags=flags or StorageController.ClearFlags.SITE_SETTINGS
         if(flags==0L)finish() else runtime.storageController.clearData(flags).accept({finish()},{
             initializing=false
-            android.widget.Toast.makeText(context,"Could not clear all selected data. Please retry.",1).show()
+            android.widget.Toast.makeText(context,"Could not clear all selected data. Please retry.", android.widget.Toast.LENGTH_LONG).show()
         })
     }
     fun clearCookies(){runtime.storageController.clearData(StorageController.ClearFlags.COOKIES)}
@@ -237,7 +237,7 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
     }
     private fun createTab(url:String,privateMode:Boolean,fromWindow:Boolean,opener:String?=null):GeckoSession?{
         if(tabs.count{it.privateMode==privateMode}>=20&&!initializing){
-            android.widget.Toast.makeText(context,"Close a tab to open another",0).show()
+            android.widget.Toast.makeText(context,"Close a tab to open another", android.widget.Toast.LENGTH_SHORT).show()
             return null
         }
         val session=GeckoSession(GeckoSessionSettings.Builder().usePrivateMode(privateMode).build())
@@ -323,7 +323,7 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
                         response.statusCode>=400->mediaHttpFailure(response.statusCode)
                         response.statusCode==206->"Server sent only a partial file"
                         else->"No downloadable response received"
-                    },1).show()
+                    }, android.widget.Toast.LENGTH_LONG).show()
                     return
                 }
                 attachmentTab=tab
