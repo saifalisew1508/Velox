@@ -6,6 +6,7 @@ import android.net.Uri
 import android.webkit.URLUtil
 import android.widget.Toast
 import androidx.compose.material3.*
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.*
@@ -113,7 +114,10 @@ internal fun SiteDownload(browser:GeckoBrowser,response:WebResponse,onQueued:()-
     val size=if(length>0)" · "+android.text.format.Formatter.formatFileSize(context,length) else ""
     fun cancel(){response.discardBody();browser.attachment=null;browser.attachmentTab=null}
     AlertDialog(onDismissRequest={cancel()},title={Text("Download file?")},text={
-        Text(name+size+"\n"+Uri.parse(response.uri).host.orEmpty()+"\n"+settings.destinationLabel())
+        Column {
+            Text(name+size+"\n"+Uri.parse(response.uri).host.orEmpty()+"\n"+settings.destinationLabel())
+            if (usesHttp(response.uri)) Text(HTTP_DOWNLOAD_WARNING, color = MaterialTheme.colorScheme.error)
+        }
     },dismissButton={TextButton(onClick={cancel()}){Text("Cancel")}},confirmButton={
         TextButton(onClick={
             if(browser.attachment!==response)return@TextButton
@@ -124,8 +128,8 @@ internal fun SiteDownload(browser:GeckoBrowser,response:WebResponse,onQueued:()-
                 browser.attachment=null
                 val tab=browser.attachmentTab?:browser.current
                 browser.attachmentTab=null
-                val source=tab.url
-                val icon=tab.favicon
+                val source=tab.url.takeUnless { tab.privateMode }
+                val icon=tab.favicon.takeUnless { tab.privateMode }
                 val privateMode=tab.privateMode
                 browser.fileScope.launch{
                     try{

@@ -122,7 +122,9 @@ class StreamStore(private val context: Context) {
                 0,j.optLong("bytes"),j.optLong("total",-1),!j.optBoolean("player")&&!j.optBoolean("file"),j.optString("detail").takeIf{it.isNotBlank()},
                 !j.optBoolean("restartRequired") && (j.has("trackSet") ||
                     (j.has("output") && j.optLong("bytes")>0 && (j.optInt("next")>0 || j.optString("validator").isNotEmpty()))),
-                site=j.optString("site"),icon=j.optString("icon"),qualities=j.qualityChoices()).also{cachedRows[id]=raw to it}
+                site=j.optString("site"),icon=j.optString("icon"),qualities=j.qualityChoices(),
+                httpDownload=usesHttp(j.optString("url"),j.optString("audioTrack"),
+                    PlayerFiles.pending[id], LiveTransfers.links[id]?.link)).also{cachedRows[id]=raw to it}
         }
     }
     fun source(id:Long,page:String?,icon:String?){
@@ -153,7 +155,7 @@ class StreamStore(private val context: Context) {
         val job=JSONObject().put("file",true).put("attachment",true).put("title",name).put("mime",mime)
             .put("total",length).put("location",settings.destination()).put("folder",settings.destinationLabel())
             .put("work",request.id.toString()).put("status",DownloadManager.STATUS_PENDING)
-        LiveTransfers.links[id]=LiveTransfers.Links(response.uri,page)
+        LiveTransfers.links[id]=LiveTransfers.Links(response.uri, page.takeUnless { privateMode })
         Attachments.register(id,response)
         try{
             check(put(id,job)){"Could not record transfer"}

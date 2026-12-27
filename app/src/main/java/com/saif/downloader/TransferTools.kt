@@ -19,7 +19,8 @@ internal fun TransferTools(
     var searching by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    fun applyBatch(ids: List<Long>, resume: Boolean) {
+    val approve = rememberDownloadApproval()
+    fun runBatch(ids: List<Long>, resume: Boolean) {
         expanded = false
         busy = true
         scope.launch {
@@ -43,6 +44,11 @@ internal fun TransferTools(
             }
             if (failures > 0) snack.showSnackbar("Could not change $failures transfers. Check their status.")
         }
+    }
+    fun applyBatch(ids: List<Long>, resume: Boolean) {
+        expanded = false
+        val http = resume && rows.any { it.id in ids && (it.httpDownload || usesHttp(it.url)) }
+        approve(http) { runBatch(ids, resume) }
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         if (searching || search.isNotEmpty()) {

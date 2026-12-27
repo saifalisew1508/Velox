@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
             val theme=settings.theme
             var page by rememberSaveable { mutableStateOf("Browser") }
             androidx.compose.runtime.SideEffect{siteAccess.browsing=!locked && page=="Browser"}
-            var pendingDownload by rememberSaveable { mutableStateOf("") }
+            var pendingDownload by remember { mutableStateOf("") }
             val browser = remember { BrowserSession(this, settings) }
             var geckoEnabled by remember { mutableStateOf(settings.geckoEnabled) }
             val gecko=remember { lazy { GeckoBrowser(this,settings) } }
@@ -142,18 +142,37 @@ class MainActivity : ComponentActivity() {
             }}
 
             val appScope=rememberCoroutineScope()
-            fun queue(link:String,title:String?=null,request:MediaRequestContext=MediaRequestContext(),direct:MediaLinkResult?=null){
-                if(title==null&&direct?.playerFile!=true&&mediaSuffix(link) !in setOf("m3u8","mpd")&&offerManager(link))return
-                appScope.launch {
-                    val tab=if(geckoEnabled)gecko.value.current else null
-                    val source=tab?.url?:browser.url
-                    val icon=tab?.favicon
-                    try {withContext(Dispatchers.IO){
-                        val jobId=if(direct?.playerFile==true)engine.enqueuePlayer(direct)else if(title!=null)engine.enqueueStream(link,title,request)else engine.enqueue(link,direct?.request?:request,direct?.title,direct?.mime)
-                        if(tab?.privateMode!=true)StreamStore(this@MainActivity).source(jobId,source,icon)
-                        LiveTransfers.links[jobId]=LiveTransfers.Links(link,validatedUrl(source),direct?.thumbnail,direct?.thumbnailFrame)
-                    }; requests.trySend(Unit);page="Downloads"}
-                    catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e;Toast.makeText(this@MainActivity,e.message?:"Download could not start",Toast.LENGTH_LONG).show()}
+            val approveBrowserDownload = rememberDownloadApproval(locked)
+            fun queue(link:String,title:String?=null,request:MediaRequestContext=MediaRequestContext(),direct:MediaLinkResult?=null) {
+                val tab = if (geckoEnabled) gecko.value.current else null
+                val privateMode = tab?.privateMode == true
+                val source = if (privateMode) null else tab?.url ?: browser.url
+                val icon = if (privateMode) null else tab?.favicon
+                val headers = direct?.request ?: request
+                approveBrowserDownload(usesHttp(link, headers.audioTrack, direct?.url)) gate@{
+                    val external = title == null && direct?.playerFile != true && mediaSuffix(link) !in setOf("m3u8", "mpd")
+                    if (!privateMode && external && offerManager(link)) return@gate
+                    appScope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                val jobId = when {
+                                    direct?.playerFile == true -> engine.enqueuePlayer(direct)
+                                    title != null -> engine.enqueueStream(link, title, headers)
+                                    else -> engine.enqueue(link, headers, direct?.title, direct?.mime)
+                                }
+                                if (!privateMode) {
+                                    StreamStore(this@MainActivity).source(jobId, source, icon)
+                                    LiveTransfers.links[jobId] = LiveTransfers.Links(link, source?.let(::validatedUrl),
+                                        direct?.thumbnail, direct?.thumbnailFrame)
+                                }
+                            }
+                            requests.trySend(Unit)
+                            page = "Downloads"
+                        } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
+                            Toast.makeText(this@MainActivity, "Download could not start", Toast.LENGTH_LONG).show()
+                        }
+                    }
                 }
             }
             DisposableEffect(browser) { onDispose { browser.close() } }
@@ -292,19 +311,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); accept(intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); accept(intent) }
 
     private fun accept(intent: Intent?) {
-        if(intent?.action==Intent.ACTION_VIEW){
-            externalPage=validatedUrl(intent.dataString.orEmpty()).orEmpty()
-            intent.action=null
-        }
-        if(intent?.action==PRIVATE_SHORTCUT){privateShortcut=true;intent.action=null}
-        if(intent?.action==Intent.ACTION_SEARCH){widgetSearch=true;intent.action=null}
-        if (intent?.action == Intent.ACTION_SEND) {
-            intent.action=null
-            val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-            incoming = Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE).find(text)?.value?.trimEnd('.',',',')') ?: text
+        // The activity is also the launcher and default-browser entry point.
+        // Never forward a received intent, ClipData, grants or arbitrary extras.
+        try {
+            if (intent == null) return
+            when (intent.action) {
+                Intent.ACTION_VIEW -> externalWebUrl(intent.dataString)?.let { externalPage = it }
+                Intent.ACTION_SEND -> if (intent.type?.substringBefore(';')?.trim().equals("text/plain", true)) {
+                    val text = runCatching { intent.getStringExtra(Intent.EXTRA_TEXT) }.getOrNull()
+                    sharedWebUrl(text)?.let { incoming = it }
+                }
+                PRIVATE_SHORTCUT -> if (intent.data == null) privateShortcut = true
+                Intent.ACTION_SEARCH -> if (intent.data == null) widgetSearch = true
+            }
+        } finally {
+            setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
         }
     }
 
@@ -313,7 +337,7 @@ class MainActivity : ComponentActivity() {
     private fun Downloads(engine: DownloadEngine, shared: String, consumed: () -> Unit, filesOnly: Boolean) {
         val settings=remember{AppSettings(this@MainActivity)}
         var showNew by rememberSaveable{mutableStateOf(false)}
-        var url by rememberSaveable { mutableStateOf("") }
+        var url by remember { mutableStateOf("") }
         var statusFilter by rememberSaveable { mutableStateOf(if(filesOnly) "Completed" else "All") }
         var kindFilter by rememberSaveable { mutableStateOf("All types") }
         val transfers by transfersFlow.collectAsState()
@@ -344,7 +368,8 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(engine,filesOnly){refresh()}
         LaunchedEffect(shared) { if (shared.isNotBlank()) { url = shared;showNew=true; consumed() } }
-        fun download(value: String, clear: Boolean = false, streamTitle:String?=null) {
+        val approveDownload = rememberDownloadApproval()
+        fun submit(value: String, clear: Boolean, streamTitle: String?) {
             if (submitting) return
             if(socialPage(value.trim())){
                 externalPage=value.trim();url="";showNew=false;return
@@ -362,6 +387,10 @@ class MainActivity : ComponentActivity() {
                     snack.showSnackbar(e.message ?: "Could not start download")
                 } finally { submitting = false }
             }
+        }
+        fun download(value: String, clear: Boolean = false, streamTitle: String? = null) {
+            if (submitting) return
+            approveDownload(usesHttp(value)) { submit(value, clear, streamTitle) }
         }
         var removed by remember{mutableIntStateOf(0)}
         val hidden=remember(removed,transfers){transfers.filter{settings.flag("hidden_"+it.id,false)}.map{it.id}.toSet()}

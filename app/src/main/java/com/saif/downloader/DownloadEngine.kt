@@ -11,7 +11,8 @@ data class Transfer(
     val id: Long, val name: String, val url: String, val mime: String?,
     val status: Int, val reason: Int, val bytes: Long, val total: Long, val stream:Boolean=false, val detail:String?=null,
     val canContinue:Boolean=false,val speed:Long=0,val site:String="",val icon:String="",
-    val qualities: List<HlsQuality> = emptyList()
+    val qualities: List<HlsQuality> = emptyList(),
+    val httpDownload: Boolean = false
 ) {
     val complete get() = status == DownloadManager.STATUS_SUCCESSFUL
     val failed get() = status == DownloadManager.STATUS_FAILED

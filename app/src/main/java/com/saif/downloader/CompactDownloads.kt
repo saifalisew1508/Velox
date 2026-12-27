@@ -60,7 +60,15 @@ internal fun CompactDownload(
             finally { busy=false }
         }
     }
-    fun toggle()=change{if(resumeFailed)engine.recover(id,false) else if(paused)engine.resumeStream(id) else engine.pauseStream(id)}
+    val approve = rememberDownloadApproval()
+    fun resumeTransfer(block: () -> Unit) = approve(entry.httpDownload || usesHttp(direct)) { change(block) }
+    fun toggle() {
+        when {
+            resumeFailed -> resumeTransfer { engine.recover(id, false) }
+            paused -> resumeTransfer { engine.resumeStream(id) }
+            else -> change { engine.pauseStream(id) }
+        }
+    }
     fun openWith(){
         runCatching{
             val uri=checkNotNull(engine.localUri(id))
@@ -173,7 +181,7 @@ internal fun CompactDownload(
                     Text(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
                     for (quality in entry.qualities) {
                         TextButton(
-                            onClick = { change { engine.chooseQuality(id, quality.key) } },
+                            onClick = { resumeTransfer { engine.chooseQuality(id, quality.key) } },
                             modifier = Modifier.fillMaxWidth(), enabled = !busy
                         ) { Text(quality.label) }
                     }
@@ -200,7 +208,7 @@ internal fun CompactDownload(
                 }
             }
         },confirmButton={
-            if(dialog=="Restart download?")TextButton(onClick={change{engine.recover(id,true)}},enabled=!busy){Text("Restart")}
+            if(dialog=="Restart download?")TextButton(onClick={resumeTransfer { engine.recover(id, true) }},enabled=!busy){Text("Restart")}
             else if(dialog=="Rename")TextButton(onClick={change{engine.rename(entry,name)}},enabled=name.isNotBlank()&&!busy){Text("Save")}
             else if(isLink && link.isNotBlank())TextButton(onClick={clipboard.setText(AnnotatedString(link));dialog="";notice("Link copied")}){Text("Copy")}
         },dismissButton={TextButton(onClick={dialog=""}){Text("Close")}})
