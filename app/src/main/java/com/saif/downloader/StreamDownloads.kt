@@ -100,7 +100,7 @@ class StreamStore(private val context: Context) {
             val j=JSONObject(raw)
             Transfer(id,j.optString("title"),j.optString("url"),j.optString("mime","video/mp2t"),j.optInt("status",DownloadManager.STATUS_PENDING),
                 0,j.optLong("bytes"),j.optLong("total",-1),!j.optBoolean("player")&&!j.optBoolean("file"),j.optString("detail").takeIf{it.isNotBlank()},
-                j.has("output") && j.optLong("bytes")>0 && (j.optInt("next")>0 || j.optString("validator").isNotEmpty()),
+                !j.optBoolean("restartRequired") && j.has("output") && j.optLong("bytes")>0 && (j.optInt("next")>0 || j.optString("validator").isNotEmpty()),
                 site=j.optString("site"),icon=j.optString("icon")).also{cachedRows[id]=raw to it}
         }
     }
@@ -178,9 +178,9 @@ class StreamStore(private val context: Context) {
         val request=work(id)
         if(restart){
             job.optString("output").takeIf{it.isNotBlank()}?.let{removeOutput(context,Uri.parse(it))}
-            listOf("output","identity","next","validator","bytes","total").forEach{job.remove(it)}
+            listOf("output","identity","next","validator","bytes","total","restartRequired").forEach{job.remove(it)}
             if(job.optBoolean("player"))PlayerFiles.pending[id]=link
-        }else check(job.has("output") && job.optLong("bytes")>0){"No saved partial file"}
+        }else check(!job.optBoolean("restartRequired") && job.has("output") && job.optLong("bytes")>0){"No saved partial file"}
         job.put("recover",true).put("pause",false).put("work",request.id.toString())
             .put("status",DownloadManager.STATUS_PENDING).put("detail","Queued")
         check(put(id,job))
@@ -456,20 +456,24 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                 val old=output
                 val key=record.optString("validator")
                 val offset=if(old==null)0L else resolver.openFileDescriptor(old,"r")?.use{it.statSize}?:-1L
-                if(old!=null)check(offset>0 && key.isNotBlank()){"Cannot validate partial file. Choose Restart."}
-                val link=record.optString("url").ifBlank{LiveTransfers.links[id]?.link?:error("Link expired. Reopen source page.")}
+                checkOffset(offset, record.optLong("total", -1), key)
+                val link=record.optString("url").ifBlank{PlayerFiles.pending[id] ?: LiveTransfers.links[id]?.link?:error("Link expired. Reopen source page.")}
                 check(validatedUrl(link)!=null){"Original link unavailable"}
                 val c=connection(link,offset,key)
                 try{
                     val tag=if(c.contentEncoding.isNullOrBlank() || c.contentEncoding.equals("identity",true))
                         validator(c.getHeaderField("ETag"),c.getHeaderField("Last-Modified")) else null
                     val total=if(offset>0){
-                        check(c.contentEncoding.isNullOrBlank() || c.contentEncoding.equals("identity",true))
+                        if (!c.contentEncoding.isNullOrBlank() && !c.contentEncoding.equals("identity",true))
+                            throw RestartRequired("Cannot resume encoded response. Choose Restart.")
                         remainingTotal(c.responseCode,c.getHeaderField("Content-Range"),offset,record.optLong("total"),key,tag,c.contentLengthLong)
-                            ?:error("Server cannot resume this file. Choose Restart.")
+                            ?: throw RestartRequired("Server cannot resume this file. Choose Restart.")
                     }else{
-                        require(c.responseCode==200||fullFileRange(c.getHeaderField("Content-Range"))!=null){"Partial file received"}
-                        c.contentLengthLong
+                        when (c.responseCode) {
+                            200 -> c.contentLengthLong
+                            206 -> fullFileRange(c.getHeaderField("Content-Range")) ?: error("Partial file received")
+                            else -> error("Invalid download response")
+                        }
                     }
                     val declared=record.getString("mime")
                     val reported=c.contentType?.substringBefore(';')?.trim()
@@ -481,7 +485,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                     val filename=if(old==null)responseFileName(record.getString("title"),mime,c.url.toString(),c.getHeaderField("Content-Disposition"),declared) else record.getString("title")
                     val dest=old?:createOutput(applicationContext,record.getString("location"),filename,mime)
                     output=dest
-                    store.update(id){it.put("title",filename).put("output",dest.toString()).put("status",DownloadManager.STATUS_RUNNING).put("mime",mime).put("detail","Downloading").put("validator",tag?:key).put("total",total).put("bytes",offset)}
+                    store.update(id){it.put("title",filename).put("output",dest.toString()).put("status",DownloadManager.STATUS_RUNNING).put("mime",mime).put("detail","Downloading").put("validator", tag ?: key.takeIf { offset > 0 }).put("total",total).put("bytes",offset)}
                     var bytes=offset
                     var last=0L
                     c.inputStream.use{input->
@@ -509,6 +513,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                     coroutineContext.ensureActive()
                     finishOutput(applicationContext,dest)
                     store.update(id){it.put("status",DownloadManager.STATUS_SUCCESSFUL).put("bytes",bytes).put("total",bytes).put("detail","")}
+                    PlayerFiles.pending.remove(id)
                     return@withContext Result.success()
                 }finally{disconnect(c)}
             }
@@ -585,12 +590,10 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             val links=playlist.ordered()
             val identity=playlistIdentity(links.map{it.identity()})
             val size=output?.let{uri->runCatching{resolver.openFileDescriptor(uri,"r")?.use{it.statSize}}.getOrNull()}?:-1L
-            var index=resumeIndex(identity==record.optString("identity"),record.optInt("next"),links.size,record.optLong("bytes"),size)
-            if(recovering && output!=null && index==0)error("Playlist or file changed. Choose Restart.")
-            if(index==0){
-                output?.let{runCatching{removeOutput(applicationContext,it)}}
-                output=null
-            }
+            var index = if (output == null) 0 else checkedSegmentIndex(
+                identity == record.optString("identity"), record.optInt("next"), links.size,
+                record.optLong("bytes"), size
+            )
             folder.deleteRecursively()
             check(folder.mkdirs()){"Cannot create segment cache"}
             val filename=record.optString("title")+"-"+(-id).toString().takeLast(6)+extension
@@ -642,13 +645,22 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             val latest=store.get(id)
             val partial=latest?.optString("output")?.takeIf{it.isNotBlank()}?.let(Uri::parse)?:output
             val actual=partial?.let{uri->runCatching{resolver.openFileDescriptor(uri,"r")?.use{it.statSize}}.getOrNull()}?:-1L
-            val keep=latest!=null && actual>0 && ((latest.optInt("next")>0 && latest.optLong("bytes")==actual) ||
-                (latest.optString("validator").isNotBlank() && (latest.optLong("total")<=0 || actual<latest.optLong("total"))))
-            if(!keep)partial?.let{runCatching{removeOutput(applicationContext,it)}}
-            if(e is CancellationException)throw e
+            // Do not turn a refused Range, lost grant or server error into data loss.
+            // Only an explicit Restart/Delete may discard a nonempty destination.
+            val keep = latest != null && partial != null && actual != 0L
+            if (!keep) partial?.let { runCatching { removeOutput(applicationContext, it) } }
+            if (e is CancellationException) throw e
             PlayerFiles.pending.remove(id)
-            store.update(id){
-                if(keep)it.put("bytes",actual) else {it.remove("output");it.put("bytes",0)}
+            store.update(id) {
+                if (e is RestartRequired || (e is MediaHttpException && e.code == 416)) {
+                    it.put("restartRequired", true)
+                }
+                if (!keep) {
+                    it.remove("output")
+                    it.put("bytes", 0)
+                } else if (actual > 0 && (it.optBoolean("player") || it.optBoolean("file"))) {
+                    it.put("bytes", actual)
+                }
                 it.put("status",DownloadManager.STATUS_FAILED).put("detail",if(record.optBoolean("attachment") && !recovering)when(e){
                 is SecurityException->"Folder permission lost. Choose the folder again."
                 is java.io.IOException->"Transfer interrupted. Check storage and connection."

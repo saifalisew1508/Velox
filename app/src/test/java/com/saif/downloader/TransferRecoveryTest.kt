@@ -25,4 +25,19 @@ class TransferRecoveryTest {
         meter.retain(emptySet())
         assertEquals(0L,meter.sample(1,9000,4000))
     }
+    @Test fun partialNeedsValidatorAndConsistentLength() {
+        checkOffset(0, -1, "")
+        checkOffset(9, 10, "key")
+        assertThrows(RestartRequired::class.java) { checkOffset(-1, 10, "key") }
+        assertThrows(RestartRequired::class.java) { checkOffset(1, 10, "") }
+        assertThrows(RestartRequired::class.java) { checkOffset(11, 10, "key") }
+    }
+
+    @Test fun onlyAnExactPlaylistCheckpointCanBeAppendedOrPublished() {
+        assertEquals(0, checkedSegmentIndex(true, 0, 4, 0, 0))
+        assertEquals(3, checkedSegmentIndex(true, 3, 4, 300, 300))
+        assertEquals(4, checkedSegmentIndex(true, 4, 4, 400, 400))
+        assertThrows(RestartRequired::class.java) { checkedSegmentIndex(false, 3, 4, 300, 300) }
+        assertThrows(RestartRequired::class.java) { checkedSegmentIndex(true, 3, 4, 300, 350) }
+    }
 }

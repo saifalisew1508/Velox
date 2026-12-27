@@ -31,3 +31,19 @@ internal class SpeedMeter {
     }
     fun retain(ids:Set<Long>){samples.keys.retainAll(ids)}
 }
+
+
+internal class RestartRequired(message: String) : IllegalStateException(message)
+
+internal fun checkOffset(actual: Long, total: Long, key: String) {
+    if (actual < 0 || (actual > 0 && key.isBlank()) || (total > 0 && actual >= total)) {
+        throw RestartRequired("Cannot validate partial file. Choose Restart.")
+    }
+}
+
+internal fun checkedSegmentIndex(same: Boolean, next: Int, count: Int, saved: Long, actual: Long): Int {
+    if (same && next == 0 && saved == 0L && actual == 0L) return 0
+    if (same && next == count && saved > 0 && saved == actual) return count
+    return resumeIndex(same, next, count, saved, actual).takeIf { it > 0 }
+        ?: throw RestartRequired("Playlist or file changed. Choose Restart.")
+}
