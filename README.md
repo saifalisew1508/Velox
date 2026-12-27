@@ -6,7 +6,7 @@
 
 Versioned GitHub downloads start with [0.24.0](releases/0.24.0.md). Select a release for a particular version. Versions 0.33.0 and 0.34.0 used different temporary debug certificates. Keep the installed app and its data until you have a migration plan. Only the original signing key can deliver a compatible update for those installations. The Play bundle filename records its signing status. GitHub publishing does not submit to a store.
 
-For a new release, increment versionCode and versionName in app/build.gradle.kts and add releases/VERSION.md for that version before merging to main. The Android and Windows jobs publish packages and SHA-256 checksums together. The iOS job attaches its packages and separate checksums after simulator testing on the same commit. Published files are never overwritten.
+Prepare a version by incrementing versionCode and versionName in app/build.gradle.kts and adding releases/VERSION.md. Ordinary pushes to main build artifacts. Publication requires a separate release commit. The Android and Windows jobs publish packages and SHA-256 checksums together. The iOS job attaches its packages and separate checksums after simulator testing on the same commit. Published files are never overwritten.
 
 ## iOS preview
 
@@ -51,7 +51,7 @@ The [Android security review](docs/android-security.md) covers HTTPS defaults, H
 Use Gradle 9.6.0, JDK 17 and Android SDK 37.2. Minimum API 29, target 36.
 
 - Run `node scripts/media-bridge.test.cjs` for the simulated media player.
-- Run `gradle -PdeviceApks :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest` then `python3 scripts/device_apks.py`. Each test APK must include one Gecko engine. Choose arm64-v8a, armeabi-v7a or x86_64. The workflow captures six emulator screenshots separately.
+- Run `gradle -PdeviceApks :app:testDebugUnitTest :app:assembleDebug`, then `gradle :app:lintDebug :app:assembleDebugAndroidTest` and `python3 scripts/device_apks.py`. Each test APK must include one Gecko engine. Choose arm64-v8a, armeabi-v7a or x86_64. Pull requests also run [Android migration, restart and UI checks](docs/android-room-checks.md) on the emulator.
 - Run `gradle :app:bundleRelease` without the test property for the R8-optimized Play bundle. CI uses bundletool to validate it and estimate compressed delivery sizes. Neither the bundle size nor an extracted universal APK represents a single device download.
 - The intermediate CI AAB is unsigned. Check the GitHub Release asset name before local signing. Sign a release with your private upload key using Android Studio Generate Signed Bundle or `jarsigner` before Play Console upload. Keep keys and passwords outside source control. The temporary key used for size measurement never signs the upload bundle. Retain the corresponding mapping file for debugging.
 - Verify the signed bundle on a Play internal test track including a 16 KB page-size device before rollout. No automated publication occurs.
