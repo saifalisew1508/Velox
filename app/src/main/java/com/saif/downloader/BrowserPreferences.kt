@@ -3,7 +3,6 @@ package com.saif.downloader
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,7 +76,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
             else->exit()
         }
     }
-    BackHandler{back()}
+    val screen = Modifier.previewBack { back() }
     fun launch(action:String,packageUri:Boolean=false){
         val intent=Intent(action)
         if(packageUri)intent.data=Uri.parse("package:"+context.packageName)
@@ -141,7 +140,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
     if(section=="Network"){NetworkScreen(browser,settings){back()};return}
     if(section=="DNS over HTTPS"){GeckoDnsDialog(browser,settings){back()};return}
     if(sheet=="Extensions"||sheet=="TranslateStore"){GeckoExtensions(browser,if(sheet=="TranslateStore")"translate" else ""){sheet=""};return}
-    GlassHeaderScreen(header={
+    GlassHeaderScreen(modifier = screen.sectionEntrance(section), header={
         Row(Modifier.fillMaxWidth().heightIn(min=62.dp).padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick={back()}){Icon(Icons.Default.ArrowBack,"Back")}
             if(searching&&section.isBlank()){

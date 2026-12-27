@@ -165,8 +165,8 @@ fun GlassPanel(modifier:Modifier=Modifier,radius:Int=20,content:@Composable BoxS
 
 // Record only Compose content, never read website pixels or capture the display.
 @Composable
-internal fun GlassHeaderScreen(header:@Composable ()->Unit,body:@Composable ColumnScope.(Modifier)->Unit){
-    Column(Modifier.fillMaxSize()){
+internal fun GlassHeaderScreen(modifier: Modifier, header:@Composable ()->Unit,body:@Composable ColumnScope.(Modifier)->Unit){
+    Column(modifier.fillMaxSize()){
         Box(if(LocalGlass.current)Modifier.padding(8.dp).lens(28) else Modifier.fillMaxWidth()){header()}
         body(Modifier)
     }
