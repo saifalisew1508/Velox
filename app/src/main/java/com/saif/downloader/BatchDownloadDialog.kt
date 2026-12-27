@@ -128,7 +128,7 @@ internal fun BatchDownloadDialog(
             ) { Text(if (plan?.ready == true) "Queue " + plan.links.size else "Queue links") }
         },
         dismissButton = {
-            TextButton(onClick = { onClose(null) }, enabled = !busy) { Text("Cancel") }
+            TextButton(onClick = { onClose(null) }, enabled = !busy) { Text("Close") }
         },
     )
 }
