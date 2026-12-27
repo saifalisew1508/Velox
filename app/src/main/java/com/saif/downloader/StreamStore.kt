@@ -282,6 +282,7 @@ class StreamStore(private val context: Context) {
         url: String,
         title: String,
         headers: MediaRequestContext = MediaRequestContext(),
+        confirmQueued: Boolean = false,
     ): Long {
         require(validatedUrl(url) != null) { "Invalid stream URL" }
         headers.audioTrack?.let { require(validatedUrl(it) != null) { "Invalid audio URL" } }
@@ -311,7 +312,7 @@ class StreamStore(private val context: Context) {
         ) {
             "Could not securely record transfer"
         }
-        WorkManager.getInstance(context).enqueue(request)
+        scheduleNew(id, request, confirmQueued)
         return id
     }
 
@@ -367,6 +368,7 @@ class StreamStore(private val context: Context) {
         mime: String?,
         location: String,
         headers: MediaRequestContext,
+        confirmQueued: Boolean = false,
     ): Long {
         val id =
             synchronized(lock) {
@@ -393,7 +395,7 @@ class StreamStore(private val context: Context) {
         ) {
             "Could not securely record transfer"
         }
-        WorkManager.getInstance(context).enqueue(request)
+        scheduleNew(id, request, confirmQueued)
         return id
     }
 
@@ -426,6 +428,29 @@ class StreamStore(private val context: Context) {
         }
         WorkManager.getInstance(context).enqueue(request)
         return id
+    }
+
+    private fun scheduleNew(id: Long, request: OneTimeWorkRequest, confirmQueued: Boolean) {
+        if (!confirmQueued) {
+            WorkManager.getInstance(context).enqueue(request)
+            return
+        }
+        // Batch entry runs on IO. Wait only for WorkManager admission, outside the record lock.
+        try {
+            WorkManager.getInstance(context).enqueue(request).result.get()
+        } catch (failure: Exception) {
+            if (failure is InterruptedException) Thread.currentThread().interrupt()
+            try {
+                synchronized(lock) {
+                    val key = request.id.toString()
+                    val row = jobs.read(id)
+                    if (key !in active && row != null && row.pauseRejectedRequest(key)) jobs.save(row)
+                }
+            } catch (_: Exception) {
+                // The initial insert succeeded. If storage is now unavailable, keep the same ID.
+            }
+            throw RecordedTransfer()
+        }
     }
 
     private fun requestFor(id: Long) =

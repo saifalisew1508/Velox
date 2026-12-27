@@ -55,12 +55,22 @@ class DownloadEngine(private val context: Context) {
     fun chooseQuality(id: Long, key: String) = synchronized(admission) { streams.resume(id, key) }
     fun enqueueStream(url:String,title:String,request:MediaRequestContext=MediaRequestContext()):Long=synchronized(admission){streams.enqueue(url,title,request)}
 
-    fun enqueue(input: String,contextHeaders:MediaRequestContext=MediaRequestContext(),title:String?=null,mime:String?=null): Long = synchronized(admission) {
+    fun enqueue(
+        input: String,
+        contextHeaders: MediaRequestContext = MediaRequestContext(),
+        title: String? = null,
+        mime: String? = null,
+        confirmQueued: Boolean = false,
+    ): Long = synchronized(admission) {
         val url = validatedUrl(input) ?: throw IllegalArgumentException("Enter a valid HTTP or HTTPS link")
-        if(mediaFormat(url,mime) in listOf("HLS","DASH"))return@synchronized enqueueStream(url,title?:"Video",contextHeaders)
-        val originalName = safeFileName(title?.takeIf{it.substringAfterLast('.',"").matches(Regex("[a-zA-Z0-9]{1,8}"))}?:URLUtil.guessFileName(url, null, mime))
-        val settings=AppSettings(context)
-        streams.enqueueFile(url,originalName,mime,settings.destination(),contextHeaders)
+        if (mediaFormat(url, mime) in listOf("HLS", "DASH"))
+            return@synchronized streams.enqueue(url, title ?: "Video", contextHeaders, confirmQueued)
+        val originalName = safeFileName(
+            title?.takeIf { it.substringAfterLast('.', "").matches(Regex("[a-zA-Z0-9]{1,8}")) }
+                ?: URLUtil.guessFileName(url, null, mime),
+        )
+        val settings = AppSettings(context)
+        streams.enqueueFile(url, originalName, mime, settings.destination(), contextHeaders, confirmQueued)
     }
 
     fun list(): List<Transfer> {
