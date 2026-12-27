@@ -32,6 +32,29 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: '9.6.0'
+      - name: Check native package provenance and other desktop AAPT2 hosts
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Inspect Velox native artifacts')
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          for host in linux windows osx; do
+            file="aapt2-9.5.3-16666295-$host.jar"
+            curl --proto '=https' -fsS --retry 3 "https://dl.google.com/dl/android/maven2/com/android/tools/build/aapt2/9.5.3-16666295/$file" -o "$file"
+            sha256sum "$file"
+          done
+          curl --proto '=https' -fsS --retry 3 https://repo.maven.apache.org/maven2/com/moizhassan/ffmpeg/ffmpeg-kit-16kb/6.1.1/ffmpeg-kit-16kb-6.1.1.aar -o native.aar
+          echo "5b8da42b87d2e63292112f81c2611d4c208bade75c591426cae0d4c5c959d522  native.aar" | sha256sum --check
+          git hash-object native.aar
+          python3 - <<'PYTHON'
+          import zipfile, re
+          with zipfile.ZipFile("native.aar") as archive:
+              for name in sorted(archive.namelist()):
+                  if name.endswith("/libavutil.so"):
+                      data = archive.read(name)
+                      flags = set(re.findall(rb"--(?:enable|disable)-(?:gpl|version3|nonfree|network|libx264|libx265)\b", data))
+                      labels = set(re.findall(rb"(?:L?GPL) version [23] or later", data))
+                      print("Native options", name, sorted(flags), sorted(labels))
+          PYTHON
       - run: node scripts/media-bridge.test.cjs
       - run: node scripts/sizes-test.cjs
       - run: node scripts/preload.test.cjs
