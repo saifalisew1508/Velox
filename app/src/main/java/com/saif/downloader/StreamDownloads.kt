@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
@@ -31,7 +32,6 @@ import java.net.URI
 import java.net.URL
 import java.util.UUID
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.coroutineContext
 
 /** Bounded transfers for direct files and clear on-demand HLS and DASH tracks. */
 // Keep single-use addresses in memory. Persist transfer state independently of this cache.
@@ -398,7 +398,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             networkRead { c.inputStream }.use{input->file.outputStream().use{out->
                 val buf=ByteArray(64*1024)
                 while(true){
-                    coroutineContext.ensureActive()
+                    currentCoroutineContext().ensureActive()
                     control.checkRunning()
                     val n=networkRead { input.read(buf) }
                     if(n<0)break
@@ -424,7 +424,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
         val picture = tracks.save("Video", video)
         val sound = audio?.let { tracks.save("Audio", it) }
         control.checkRunning()
-        coroutineContext.ensureActive()
+        currentCoroutineContext().ensureActive()
         store.update(id){it.put("detail","Combining video and audio")}
         val output=File(folder,"joined.mp4")
         val formats=if(direct)"mov" else "mov,mpegts,aac,mp3,ac3,eac3"
@@ -448,7 +448,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             }
         }
         val copied=mux("copy")
-        coroutineContext.ensureActive()
+        currentCoroutineContext().ensureActive()
         control.checkRunning()
         check(copied || mux("aac")){
             "Cannot combine these tracks into MP4. Try another quality."
@@ -535,7 +535,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                         stream.use{out->
                         val buf=ByteArray(65536)
                         while(true){
-                            coroutineContext.ensureActive()
+                            currentCoroutineContext().ensureActive()
                             control.checkRunning()
                             val n=networkRead { input.read(buf) }
                             if(n<0)break
@@ -546,7 +546,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                     }}
                     control.checkRunning()
                     checkBodyLength(bytes, total)
-                    coroutineContext.ensureActive()
+                    currentCoroutineContext().ensureActive()
                     finishOutput(applicationContext,dest)
                     store.update(id){it.put("status",DownloadManager.STATUS_SUCCESSFUL).put("bytes",bytes).put("total",bytes).put("detail","")}
                     PlayerFiles.pending.remove(id)
@@ -604,7 +604,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                     parseClearVodHls(body.removePrefix("\uFEFF"),base)
                 }
                 val joined=muxMp4(folder,playlist,sound,directPair||dash!=null)
-                coroutineContext.ensureActive()
+                currentCoroutineContext().ensureActive()
                 control.checkRunning()
                 val filename=record.optString("title").take(140)+"-"+(-id).toString().takeLast(6)+".mp4"
                 val dest=output ?: createOutput(applicationContext,record.optString("location","External storage"),filename,"video/mp4")
@@ -614,7 +614,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                     joined.inputStream().use{input->
                         val buffer=ByteArray(128*1024)
                         while(true){
-                            coroutineContext.ensureActive()
+                            currentCoroutineContext().ensureActive()
                             control.checkRunning()
                             val n=input.read(buffer)
                             if(n<0)break
@@ -622,7 +622,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                         }
                     }
                 }
-                coroutineContext.ensureActive()
+                currentCoroutineContext().ensureActive()
                 control.checkRunning()
                 finishOutput(applicationContext,dest)
                 store.update(id){it.put("status",DownloadManager.STATUS_SUCCESSFUL).put("bytes",joined.length())
@@ -648,13 +648,13 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             var bytes=if(index==0)0L else size
             store.update(id){it.put("output",dest.toString()).put("mime",mime).put("identity",identity).put("bytes",bytes).put("next",index)}
             while(index<links.size){
-                coroutineContext.ensureActive()
+                currentCoroutineContext().ensureActive()
                 val batch=orderedBatch(links.subList(index,minOf(index+3,links.size))){link->
                     fetchSegment(link,folder,playlist.init==null)
                 }
                 checkNotNull(resolver.openOutputStream(dest,if(index==0)"wt" else "wa")).use{out->
                     for(chunk in batch){
-                        coroutineContext.ensureActive()
+                        currentCoroutineContext().ensureActive()
                         chunk.inputStream().use{bytes+=it.copyTo(out,64*1024)}
                         chunk.delete()
                     }
@@ -670,14 +670,14 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                 }
                 if(paused)return@withContext Result.success()
             }
-            coroutineContext.ensureActive()
+            currentCoroutineContext().ensureActive()
             require(bytes>0){"Empty stream"}
             finishOutput(applicationContext,dest)
             store.update(id){it.put("status",DownloadManager.STATUS_SUCCESSFUL).put("bytes",bytes).put("total",bytes).put("detail","")}
             Result.success()
         }catch(e:Exception){
             if (systemStopReason() == WorkInfo.STOP_REASON_FOREGROUND_SERVICE_TIMEOUT) {
-                coroutineContext.ensureActive()
+                currentCoroutineContext().ensureActive()
                 return@withContext Result.success()
             }
             val pending = store.get(id)
@@ -692,7 +692,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             }
             if (pending != null) {
                 if (e is CancellationException) throw e
-                coroutineContext.ensureActive()
+                currentCoroutineContext().ensureActive()
                 if (!pending.runnableBy(workerParamsId.toString())) return@withContext Result.success()
             }
             val latest=store.get(id)
