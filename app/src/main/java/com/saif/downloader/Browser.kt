@@ -135,7 +135,17 @@ class BrowserSession(private val context:Context,private val settings:AppSetting
             this.settings.userAgentString=if(desktop) desktopAgent else WebSettings.getDefaultUserAgent(context)
             webViewClient=object:WebViewClient(){
                 override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
-                    if(request.url.scheme in listOf("https","http"))return false
+                    if (request.url.scheme in listOf("https", "http")) {
+                        if (request.isForMainFrame && request.method == "GET") {
+                            val link = request.url.toString()
+                            val target = webViewTarget(link, this@BrowserSession.settings.httpsMode)
+                            if (target != link) {
+                                view.loadUrl(target)
+                                return true
+                            }
+                        }
+                        return false
+                    }
                     if(request.isForMainFrame && request.hasGesture() && !request.isRedirect && isAppLink(request.url))
                         openAppLink(context,this@BrowserSession.settings,request.url,false)
                     return true
@@ -173,7 +183,7 @@ class BrowserSession(private val context:Context,private val settings:AppSetting
                     request=MediaRequestContext(publicOrigin(this.url),agent))
                 else android.widget.Toast.makeText(context,"Unsupported download link",1).show()
             }
-            this@BrowserSession.url.takeIf{it.isNotBlank()}?.let{loadUrl(it)}
+            this@BrowserSession.url.takeIf{it.isNotBlank()}?.let{loadUrl(webViewTarget(it,this@BrowserSession.settings.httpsMode))}
         }
     }
 
@@ -183,11 +193,12 @@ class BrowserSession(private val context:Context,private val settings:AppSetting
         if(s.isEmpty()) return
         val target=validatedUrl(s) ?: (if(!s.contains(' ') && s.contains('.')) validatedUrl("https://"+s) else null)
             ?: settings.searchUrl(settings.defaultEngine(),s)
+        val destination = webViewTarget(target, settings.httpsMode)
         val view=getView()
         if(settings.searchHistory&&target==settings.searchUrl(settings.defaultEngine(),s))settings.save("searches",listOf(s)+settings.values("searches"))
-        tabs=tabs.map {if(it.id==current) it.copy(url=target) else it}
+        tabs=tabs.map {if(it.id==current) it.copy(url=destination) else it}
         persistTabs()
-        view.loadUrl(target)
+        view.loadUrl(destination)
     }
     fun home() {
         tabs=tabs.map {if(it.id==current) it.copy(url="") else it}

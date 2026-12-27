@@ -108,7 +108,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
         "Homepage"->if(settings.flag("private_start",false))"Private tab" else if(settings.restoreTabs)settings.openingScreen() else "Homepage"
         "Customize"->theme
         "Language"->settings.choice("language","System").let{if(it=="System")it else java.util.Locale.forLanguageTag(it).displayName}
-        "HTTPS-Only Mode"->settings.choice("https","Off")
+        "HTTPS-Only Mode"->settings.httpsMode
         "Enhanced Tracking Protection"->settings.choice("protection","Standard")
         "DNS over HTTPS"->if(!settings.geckoEnabled)"Use GeckoView for secure DNS" else settings.dnsLevel()+ (Uri.parse(settings.geckoDns).host?.let{" · $it"}?:"")
         "Delete browsing data on quit"->if(settings.flag("quit_clear",false))"On" else "Off"
@@ -418,7 +418,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         toggle("Allow screenshots when unlocked","privateScreens")
                         Option("Open private tab","Private tabs are excluded from saved tabs and history"){browser.newTab(privateMode=true);exit()}
                     }
-                    "HTTPS-Only Mode"->options("https",listOf("Off","Private tabs","All tabs"))
+                    "HTTPS-Only Mode"->options("https",listOf("Off","Private tabs","All tabs"),DEFAULT_HTTPS_MODE)
                     "Enhanced Tracking Protection"->{
                         var mode by remember{mutableStateOf(settings.choice("protection","Standard"))}
                         fun select(value:String){

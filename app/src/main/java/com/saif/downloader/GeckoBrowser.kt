@@ -199,7 +199,7 @@ class GeckoBrowser(private val context:Context,private val settings:AppSettings)
         runtime.settings.setGlobalPrivacyControl(settings.flag("gpc",false))
         applyCookies()
         tabs.forEach{it.session.settings.setUseTrackingProtection(protection!="Off")}
-        runtime.settings.setAllowInsecureConnections(when(settings.choice("https","Off")){
+        runtime.settings.setAllowInsecureConnections(when(settings.httpsMode){
             "All tabs"->GeckoRuntimeSettings.HTTPS_ONLY
             "Private tabs"->GeckoRuntimeSettings.HTTPS_ONLY_PRIVATE
             else->GeckoRuntimeSettings.ALLOW_ALL
@@ -655,7 +655,7 @@ fun GeckoBrowserPanel(browser:GeckoBrowser,settings:AppSettings,onPage:(String)-
             coil.compose.AsyncImage(R.drawable.velox,null,Modifier.size(54.dp))
             Text("Privacy report",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.padding(12.dp))
             Text("Tracking protection · "+settings.choice("protection","Standard"))
-            Text("HTTPS-Only Mode · "+settings.choice("https","Off"))
+            Text("HTTPS-Only Mode · "+settings.httpsMode)
             Text("Secure DNS · "+settings.dnsLevel())
             if(tab.url.isNotBlank()){
                 var report by remember(tab,tab.url){mutableStateOf("Reading blocking log…")}

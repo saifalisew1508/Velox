@@ -21,7 +21,7 @@ class AppSettings(context: Context) {
         if(!prefs.getBoolean("starterSites25",false)){
             val sites=listOf("https://www.google.com","https://www.cricbuzz.com","https://www.facebook.com",
                 "https://www.instagram.com","https://x.com","https://www.reddit.com","https://www.threads.com",
-                "https://hdhub4u.eat/","http://vegamovies.is","https://toonworld4all.me")
+                "https://hdhub4u.eat/","https://vegamovies.is","https://toonworld4all.me")
             val edit=prefs.edit()
             for(key in listOf("shortcuts","bookmarks")){
                 val existing=values(key)
@@ -31,6 +31,7 @@ class AppSettings(context: Context) {
             edit.putBoolean("starterSites25",true).apply()
         }
     }
+    val httpsMode: String get() = choice("https", DEFAULT_HTTPS_MODE)
     fun flag(key:String,default:Boolean)=prefs.getBoolean(key,default)
     fun setFlag(key:String,value:Boolean){prefs.edit().putBoolean(key,value).apply()}
     fun choice(key:String,default:String)=values(key).firstOrNull()?:default
