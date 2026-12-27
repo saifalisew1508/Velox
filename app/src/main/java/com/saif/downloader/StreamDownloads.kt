@@ -73,6 +73,7 @@ class StreamStore(private val context: Context) {
     private val prefs=context.getSharedPreferences("stream_jobs",Context.MODE_PRIVATE)
     companion object {
         private val lock = Any()
+        private val secrets = TransferSecrets()
         private val active = mutableMapOf<String, TransferControl>()
     }
 
@@ -98,8 +99,42 @@ class StreamStore(private val context: Context) {
         job.pauseForSystemStop(workId, reason, startDenied)
         if (job.optInt("status") == DownloadManager.STATUS_PAUSED) check(put(id, job))
     }
-    fun get(id:Long):JSONObject?=synchronized(lock){prefs.getString(id.toString(),null)?.let{JSONObject(it)}}
-    fun put(id:Long,record:JSONObject)=synchronized(lock){prefs.edit().putString(id.toString(),record.toString()).commit()}
+    // Called on first read of a legacy row, including worker redelivery before
+    // the UI opens. Never replace the previous row if encryption fails.
+    private fun readRecord(id: Long, raw: String): JSONObject {
+        val saved = JSONObject(raw)
+        return try {
+            if (secrets.legacy(saved)) {
+                val converted = secrets.encode(id, saved)
+                check(prefs.edit().putString(id.toString(), converted).commit())
+                secrets.decode(id, JSONObject(converted))
+            } else secrets.decode(id, saved)
+        } catch (_: Exception) {
+            // The output URI and progress are still usable without the source.
+            // Keep the original ciphertext for recovery, never write a blank URL.
+            val visible = JSONObject(raw)
+            if (visible.runnableBy(visible.optString("work"))) {
+                visible.markPaused("Download key unavailable. Unlock the device and resume.")
+                if (!secrets.legacy(visible)) prefs.edit().putString(id.toString(), visible.toString()).commit()
+            }
+            for (key in listOf("url", "audioTrack", "referer", "userAgent", "dashKey", "validator")) visible.remove(key)
+            visible.put("sourceLocked", true)
+        }
+    }
+
+    fun get(id: Long): JSONObject? = synchronized(lock) {
+        prefs.getString(id.toString(), null)?.let { readRecord(id, it) }
+    }
+
+    fun put(id: Long, record: JSONObject): Boolean = synchronized(lock) {
+        check(!record.optBoolean("sourceLocked")) { "Download key unavailable. Unlock the device and retry." }
+        val encoded = secrets.encode(id, record)
+        if (record.optBoolean("private") && record.optInt("status") == DownloadManager.STATUS_SUCCESSFUL) {
+            LiveTransfers.links.remove(id)
+            PlayerFiles.pending.remove(id)
+        }
+        prefs.edit().putString(id.toString(), encoded).commit()
+    }
     fun update(id:Long,block:(JSONObject)->Unit)=synchronized(lock){
         val record=get(id)?:return@synchronized
         block(record);put(id,record)
@@ -112,7 +147,7 @@ class StreamStore(private val context: Context) {
             val id=key.toLongOrNull()?:return@mapNotNull null
             if(raw !is String)return@mapNotNull null
             cachedRows[id]?.takeIf{it.first==raw}?.let{return@mapNotNull it.second}
-            val j=JSONObject(raw)
+            val j = readRecord(id, raw)
             // Process death between storing a pause request and closing its worker.
             if (j.optBoolean("pause") && j.optString("work") !in active && j.runnableBy(j.optString("work"))) {
                 j.markPaused()
@@ -124,7 +159,9 @@ class StreamStore(private val context: Context) {
                     (j.has("output") && j.optLong("bytes")>0 && (j.optInt("next")>0 || j.optString("validator").isNotEmpty()))),
                 site=j.optString("site"),icon=j.optString("icon"),qualities=j.qualityChoices(),
                 httpDownload=usesHttp(j.optString("url"),j.optString("audioTrack"),
-                    PlayerFiles.pending[id], LiveTransfers.links[id]?.link)).also{cachedRows[id]=raw to it}
+                    PlayerFiles.pending[id], LiveTransfers.links[id]?.link)).also {
+                    if (!j.optBoolean("sourceLocked")) cachedRows[id] = (prefs.getString(key, null) ?: raw) to it
+                }
         }
     }
     fun source(id:Long,page:String?,icon:String?){
@@ -137,9 +174,9 @@ class StreamStore(private val context: Context) {
         headers.audioTrack?.let{require(validatedUrl(it)!=null){"Invalid audio URL"}}
         val id=synchronized(lock){var id=-System.currentTimeMillis();while(get(id)!=null)id--;id}
         val request=work(id)
-        put(id,JSONObject().put("url",url).put("title",safeFileName(title.ifBlank{"Video"}))
+        check(put(id,JSONObject().put("url",url).put("title",safeFileName(title.ifBlank{"Video"}))
             .put("dashKey",headers.dashKey).put("audioTrack",headers.audioTrack).put("directPair",headers.directPair)
-            .put("location",AppSettings(context).destination()).put("referer",headers.referer).put("userAgent",headers.userAgent).put("work",request.id.toString()).put("status",DownloadManager.STATUS_PENDING))
+            .put("location",AppSettings(context).destination()).put("referer",headers.referer).put("userAgent",headers.userAgent).put("work",request.id.toString()).put("status",DownloadManager.STATUS_PENDING))) { "Could not securely record transfer" }
         WorkManager.getInstance(context).enqueue(request)
         return id
     }
@@ -171,9 +208,9 @@ class StreamStore(private val context: Context) {
     fun enqueueFile(url:String,name:String,mime:String?,location:String,headers:MediaRequestContext):Long{
         val id=synchronized(lock){var key=-System.currentTimeMillis();while(get(key)!=null)key--;key}
         val request=work(id)
-        put(id,JSONObject().put("file",true).put("url",url).put("title",name).put("mime",mime?:"application/octet-stream")
+        check(put(id,JSONObject().put("file",true).put("url",url).put("title",name).put("mime",mime?:"application/octet-stream")
             .put("location",location).put("referer",headers.referer).put("userAgent",headers.userAgent)
-            .put("work",request.id.toString()).put("status",DownloadManager.STATUS_PENDING))
+            .put("work",request.id.toString()).put("status",DownloadManager.STATUS_PENDING))) { "Could not securely record transfer" }
         WorkManager.getInstance(context).enqueue(request)
         return id
     }
@@ -182,8 +219,8 @@ class StreamStore(private val context: Context) {
         val request=work(id)
         val title=safeFileName(item.title.substringBefore('?').ifBlank{"Video"}).take(42)+(item.fileQuality()?.let{" "+it+"p"}?:"")
         PlayerFiles.pending[id]=item.url
-        put(id,JSONObject().put("player",true).put("title",title).put("mime","video/mp4")
-            .put("location",AppSettings(context).destination()).put("work",request.id.toString()).put("status",DownloadManager.STATUS_PENDING))
+        check(put(id,JSONObject().put("player",true).put("title",title).put("mime","video/mp4")
+            .put("location",AppSettings(context).destination()).put("work",request.id.toString()).put("status",DownloadManager.STATUS_PENDING))) { "Could not securely record transfer" }
         WorkManager.getInstance(context).enqueue(request)
         return id
     }
@@ -233,6 +270,7 @@ class StreamStore(private val context: Context) {
     fun resume(id: Long, qualityKey: String? = null) = synchronized(lock) {
         val job = get(id) ?: error("Transfer no longer exists")
         check(job.optInt("status") == DownloadManager.STATUS_PAUSED) { "Transfer is not paused" }
+        check(!job.optBoolean("sourceLocked")) { "Download key unavailable. Unlock the device and resume." }
         val previousChoices = job.optJSONArray("hlsChoices")
         job.chooseQuality(qualityKey)
         val link = job.optString("url").ifBlank { PlayerFiles.pending[id] ?: LiveTransfers.links[id]?.link.orEmpty() }
@@ -266,7 +304,7 @@ class StreamStore(private val context: Context) {
             record.optString("output").takeIf{it.isNotBlank()}?.let{removeOutput(context,Uri.parse(it))}
             record.remove("output")
         }
-        synchronized(lock){prefs.edit().remove(id.toString()).commit()}
+        synchronized(lock){secrets.forget(id);prefs.edit().remove(id.toString()).commit()}
         synchronized(lock) { active[record.optString("work")] }?.stop()
         trackDirectory(context.cacheDir, id).deleteRecursively()
         record.optString("work").takeIf{it.isNotBlank()}?.let{WorkManager.getInstance(context).cancelWorkById(UUID.fromString(it))}
