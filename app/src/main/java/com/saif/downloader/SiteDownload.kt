@@ -28,8 +28,9 @@ internal object Attachments {
     fun register(id:Long,response:WebResponse){check(pending.putIfAbsent(id,response)==null)}
     fun close(id:Long){pending.remove(id)?.discardBody()}
 
-    suspend fun write(context:Context,store:StreamStore,id:Long,record:JSONObject){
+    suspend fun write(context:Context,store:StreamStore,id:Long,record:JSONObject,control:TransferControl){
         val response=pending[id]?:error("Transfer interrupted. Open the website and tap its download link again.")
+        control.track(response) { response.body?.close() }
         val resolver=context.contentResolver
         val destination=record.getString("location")
         val expected=record.optLong("total",-1)
@@ -51,7 +52,7 @@ internal object Attachments {
                     val buffer=ByteArray(128*1024)
                     while(true){
                         currentCoroutineContext().ensureActive()
-                        LiveTransfers.beforeRead(id)
+                        control.checkRunning()
                         val n=input.read(buffer)
                         if(n<0)break
                         if(n==0)continue
@@ -66,6 +67,7 @@ internal object Attachments {
                 }
             }
             currentCoroutineContext().ensureActive()
+            control.checkRunning()
             check(count>0){"The website returned an empty file"}
             check(expected<0||count==expected){"Incomplete file. Received $count of $expected bytes."}
             check(store.get(id)!=null){"Download cancelled"}

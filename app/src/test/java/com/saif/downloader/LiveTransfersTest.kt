@@ -1,28 +1,45 @@
 package com.saif.downloader
 
-import kotlinx.coroutines.*
+import android.app.DownloadManager
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
 class LiveTransfersTest {
-    @Test fun pauseBlocksOnlyTheSelectedReaderUntilResume()=runBlocking {
-        LiveTransfers.hold(-11L)
-        try {
-            val first=async(start=CoroutineStart.UNDISPATCHED){ LiveTransfers.beforeRead(-11L) }
-            assertFalse(first.isCompleted)
-            withTimeout(1000){LiveTransfers.beforeRead(-12L)}
-            LiveTransfers.release(-11L)
-            withTimeout(2000){ first.await() }
-            assertTrue(first.isCompleted)
-        } finally { LiveTransfers.release(-11L) }
+    @Test fun persistedPauseSurvivesRedeliveryAndOnlyFreshWorkCanRun() {
+        for (kind in listOf("file", "player", "paired", "attachment", "stream")) {
+            val record = JSONObject().put(kind, true).put("work", "first")
+                .put("status", DownloadManager.STATUS_RUNNING).put("bytes", 77)
+            record.markPaused()
+            // Recreate from saved JSON without a worker, coroutine, or live hold.
+            val restored = JSONObject(record.toString())
+            assertFalse(kind, restored.runnableBy("first"))
+            restored.queueAs("second")
+            assertFalse(kind, restored.runnableBy("first"))
+            assertTrue(kind, restored.runnableBy("second"))
+            assertEquals(77L, restored.getLong("bytes"))
+            assertFalse(restored.getBoolean("pause"))
+            for (terminal in listOf(DownloadManager.STATUS_FAILED, DownloadManager.STATUS_SUCCESSFUL)) {
+                assertFalse(restored.put("status", terminal).runnableBy("second"))
+            }
+        }
     }
 
-    @Test fun heldReaderCanBeCancelled()=runBlocking {
-        LiveTransfers.hold(-21L)
-        try {
-            val reader=launch(start=CoroutineStart.UNDISPATCHED){LiveTransfers.beforeRead(-21L)}
-            withTimeout(1000){reader.cancelAndJoin()}
-            assertTrue(reader.isCancelled)
-        } finally { LiveTransfers.release(-21L) }
+    @Test fun stopReleasesOnlyThisWorkersOpenHandles() {
+        val first = TransferControl()
+        val other = TransferControl()
+        var closed = 0
+        first.track("done") { fail("Already closed") }
+        first.forget("done")
+        first.track("broken") { error("Close failed") }
+        first.track("in progress") { closed++ }
+        other.track("other") { fail("Wrong transfer") }
+        first.stop()
+        first.stop()
+        assertEquals(1, closed)
+        assertThrows(TransferPaused::class.java) { first.track("late") { closed++ } }
+        assertEquals(2, closed)
+        assertThrows(TransferPaused::class.java) { first.checkRunning() }
+        other.checkRunning()
     }
 }

@@ -31,13 +31,14 @@ internal object PlayerFiles {
         catch(e:Exception){result.cancel();throw e}
     }
 
-    suspend fun save(context:Context,store:StreamStore,id:Long,record:JSONObject){
+    suspend fun save(context:Context,store:StreamStore,id:Long,record:JSONObject,control:TransferControl){
         val url=pending[id]?:error("Link expired. Start again from the video page.")
         store.update(id){it.put("status",DownloadManager.STATUS_RUNNING).put("detail","Connecting")}
         val response=try{fetch(context,url)}catch(e:Exception){
             currentCoroutineContext().ensureActive()
             error("Could not connect to the video server")
         }
+        control.track(response) { response.body?.close() }
         if(response.statusCode!=200 && response.statusCode!=206){
             response.discardBody()
             throw MediaHttpException(response.statusCode)
@@ -80,7 +81,7 @@ internal object PlayerFiles {
                     val bytes=ByteArray(65536)
                     while(true){
                         currentCoroutineContext().ensureActive()
-                        LiveTransfers.beforeRead(id)
+                        control.checkRunning()
                         val count=input.read(bytes)
                         if(count<0)break
                         out.write(bytes,0,count)
@@ -93,6 +94,7 @@ internal object PlayerFiles {
                     }
                 }
                 currentCoroutineContext().ensureActive()
+                control.checkRunning()
                 check(n>0&&(expected==null||n==expected)){"Incomplete video"}
                 finishOutput(context,dest)
                 store.update(id){it.put("status",DownloadManager.STATUS_SUCCESSFUL).put("bytes",n).put("total",n).put("detail","")}

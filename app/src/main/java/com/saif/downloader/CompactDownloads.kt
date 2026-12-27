@@ -121,7 +121,7 @@ internal fun CompactDownload(
                 else LinearProgressIndicator(progress={progress?:0f},modifier=bar)
             }
         }
-        if(control)IconButton(onClick={toggle()},enabled=!busy && entry.label!="Pausing after current segments"){
+        if(control)IconButton(onClick={toggle()},enabled=!busy && !entry.label.startsWith("Pausing")){
             if(paused || resumeFailed)Icon(Icons.Default.PlayArrow,action,tint=colors.primary)
             else Box(Modifier.size(20.dp),contentAlignment=Alignment.Center){
                 Row(Modifier.semantics { contentDescription=action },horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -136,7 +136,7 @@ internal fun CompactDownload(
                     DropdownMenuItem(text={Text(label,color=if(label=="Delete")colors.error else colors.onSurface)},
                         leadingIcon={Icon(icon,null)},onClick={menu=false;click()})
                 }
-                if(control)DropdownMenuItem(text={Text(action)},onClick={menu=false;toggle()},enabled=!busy && entry.label!="Pausing after current segments")
+                if(control)DropdownMenuItem(text={Text(action)},onClick={menu=false;toggle()},enabled=!busy && !entry.label.startsWith("Pausing"))
                 if(entry.failed){
                     if(id<0 && direct.isNotBlank())option("Restart from beginning",Icons.Default.Refresh){dialog="Restart download?"}
                     if(id>=0 || direct.isBlank() || source.isNotBlank() || entry.site.isNotBlank())
@@ -180,7 +180,7 @@ internal fun CompactDownload(
                     }
                     if(entry.failed && direct.isBlank())Text("Original link unavailable. Reopen the website to retry.")
                     else if(entry.failed && !resumeFailed)Text("No verifiable partial file. Restart will download from the beginning.")
-                    if(entry.active && !entry.stream && id<0)Text("Pausing holds the connection open. If it expires, restart the download.")
+                    if(entry.active && !entry.stream && id<0)Text("Resume needs a valid link and a server that supports byte ranges. Temporary links expire when Velox closes.")
                 }
             }
         },confirmButton={
