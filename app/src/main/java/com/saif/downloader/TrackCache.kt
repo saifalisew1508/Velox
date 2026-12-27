@@ -120,7 +120,7 @@ internal class TrackCache(
             require(!type.startsWith("text/") && !type.contains("json")) { "Invalid track response" }
             val tag = c.transferValidator()
             val total = c.transferLength(offset, previous, key, tag)
-            c.inputStream.use { input ->
+            networkRead { c.inputStream }.use { input ->
                 FileOutputStream(file, offset > 0).use { out ->
                     check(out.channel.size() == offset) { "Track cache changed" }
                     val checkpoint = JSONObject().put("total", total)
@@ -131,7 +131,7 @@ internal class TrackCache(
                     while (true) {
                         coroutineContext.ensureActive()
                         control.checkRunning()
-                        val n = input.read(buffer)
+                        val n = networkRead { input.read(buffer) }
                         if (n < 0) break
                         out.write(buffer, 0, n)
                         val now = SystemClock.elapsedRealtime()
@@ -143,7 +143,7 @@ internal class TrackCache(
                 }
             }
             control.checkRunning()
-            check(file.length() > 0 && (total < 0 || file.length() == total)) { "Incomplete media track" }
+            checkBodyLength(file.length(), total)
             checkpoint(file, 1, file.name)
         } finally {
             disconnect(c)

@@ -27,6 +27,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
 /** Bounded transfers for direct files and clear on-demand HLS and DASH tracks. */
@@ -129,7 +130,7 @@ class StreamStore(private val context: Context) {
             key
         }
         // The connection is already open. Do not wait for a new network constraint.
-        val request=OneTimeWorkRequestBuilder<StreamWorker>().setInputData(workDataOf("id" to id)).build()
+        val request=requestFor(id).build()
         val job=JSONObject().put("file",true).put("attachment",true).put("title",name).put("mime",mime)
             .put("total",length).put("location",settings.destination()).put("folder",settings.destinationLabel())
             .put("work",request.id.toString()).put("status",DownloadManager.STATUS_PENDING)
@@ -165,8 +166,11 @@ class StreamStore(private val context: Context) {
         WorkManager.getInstance(context).enqueue(request)
         return id
     }
-    private fun work(id:Long)=OneTimeWorkRequestBuilder<StreamWorker>()
-            .setInputData(workDataOf("id" to id))
+    private fun requestFor(id: Long) = OneTimeWorkRequestBuilder<StreamWorker>()
+        .setInputData(workDataOf("id" to id))
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+
+    private fun work(id: Long) = requestFor(id)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(
                 if(AppSettings(context).wifiOnly)NetworkType.UNMETERED else NetworkType.CONNECTED).build())
             .build()
@@ -334,7 +338,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                 c.setRequestProperty("If-Range",key)
             }
             control.track(c) { c.disconnect() }
-            val code=try{c.responseCode}catch(e:Exception){disconnect(c);throw e}
+            val code=try{networkRead { c.responseCode }}catch(e:Exception){disconnect(c);throw e}
             if(code in 300..399){
                 val next=c.getHeaderField("Location");disconnect(c)
                 current=resolveMediaRedirect(current,next)?:error("Invalid redirect")
@@ -347,9 +351,10 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
     }
     private fun manifest(url:String):Pair<String,String>{
         val c=connection(url)
-        try{val data=c.inputStream.use{input->
+        try{val data=networkRead { c.inputStream }.use{input->
             val out=java.io.ByteArrayOutputStream();val buf=ByteArray(8192)
-            while(true){val n=input.read(buf);if(n<0)break;require(out.size()+n<=2*1024*1024){"Playlist too large"};out.write(buf,0,n)}
+            while(true){val n=networkRead { input.read(buf) };if(n<0)break;require(out.size()+n<=2*1024*1024){"Playlist too large"};out.write(buf,0,n)}
+            checkBodyLength(out.size().toLong(), c.contentLengthLong)
             out.toString("UTF-8")
         };return data to c.url.toString()}finally{disconnect(c)}
     }
@@ -366,19 +371,19 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             }else if(c.responseCode==206)require(fullFileRange(c.getHeaderField("Content-Range"))!=null){"Only part of the track was returned"}
             val type=c.contentType.orEmpty().lowercase()
             require(!type.startsWith("text/html") && !type.contains("json") && (!type.startsWith("text/") || ts)){"Invalid segment response"}
-            c.inputStream.use{input->file.outputStream().use{out->
+            networkRead { c.inputStream }.use{input->file.outputStream().use{out->
                 val buf=ByteArray(64*1024)
                 while(true){
                     coroutineContext.ensureActive()
-                    val n=input.read(buf)
+                    val n=networkRead { input.read(buf) }
                     if(n<0)break
                     if(n==0)continue
                     if(ts && out.channel.position()==0L)require((buf[0].toInt() and 255)==0x47){"Invalid MPEG-TS segment"}
                     out.write(buf,0,n)
                 }
             }}
-            if(range!=null)require(file.length()==range.last-range.first+1){"Incomplete byte range"}
-            require(file.length()>0 && (c.contentLengthLong<0 || file.length()==c.contentLengthLong)){"Incomplete video segment"}
+            if (range != null) checkBodyLength(file.length(), range.last - range.first + 1)
+            checkBodyLength(file.length(), c.contentLengthLong)
             return file
         }finally{disconnect(c)}
     }
@@ -462,7 +467,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                     store.update(id){it.put("title",filename).put("output",dest.toString()).put("status",DownloadManager.STATUS_RUNNING).put("mime",mime).put("detail","Downloading").put("validator", tag ?: key.takeIf { offset > 0 }).put("total",total).put("bytes",offset)}
                     var bytes=offset
                     var last=0L
-                    c.inputStream.use{input->
+                    networkRead { c.inputStream }.use{input->
                         val stream=if(old==null)checkNotNull(resolver.openOutputStream(dest,"wt")) else {
                             val fd=checkNotNull(resolver.openFileDescriptor(dest,"rw"))
                             android.os.ParcelFileDescriptor.AutoCloseOutputStream(fd).also{ out->
@@ -475,7 +480,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                         while(true){
                             coroutineContext.ensureActive()
                             control.checkRunning()
-                            val n=input.read(buf)
+                            val n=networkRead { input.read(buf) }
                             if(n<0)break
                             out.write(buf,0,n);bytes+=n
                             val now=android.os.SystemClock.elapsedRealtime()
@@ -483,7 +488,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                         }
                     }}
                     control.checkRunning()
-                    check(bytes>0&&(total<0||total==bytes)){"Incomplete download"}
+                    checkBodyLength(bytes, total)
                     coroutineContext.ensureActive()
                     finishOutput(applicationContext,dest)
                     store.update(id){it.put("status",DownloadManager.STATUS_SUCCESSFUL).put("bytes",bytes).put("total",bytes).put("detail","")}
@@ -617,10 +622,31 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                 }
                 return@withContext Result.success()
             }
-            if(e is CancellationException && pending!=null)throw e
+            if (pending != null) {
+                if (e is CancellationException) throw e
+                coroutineContext.ensureActive()
+                if (!pending.runnableBy(workerParamsId.toString())) return@withContext Result.success()
+            }
             val latest=store.get(id)
             val partial=latest?.optString("output")?.takeIf{it.isNotBlank()}?.let(Uri::parse)?:output
             val actual=partial?.let{uri->runCatching{resolver.openFileDescriptor(uri,"r")?.use{it.statSize}}.getOrNull()}?:-1L
+            if (latest != null && retryable(e, runAttemptCount)) {
+                val link = latest.optString("url").ifBlank { PlayerFiles.pending[id] ?: LiveTransfers.links[id]?.link.orEmpty() }
+                if (latest.safeToReplay(actual, validatedUrl(link) != null)) {
+                    store.update(id) { job ->
+                        if (!job.optBoolean("pause")) {
+                            if (job.optBoolean("attachment")) job.put("recover", true)
+                            if ((job.optBoolean("file") || job.optBoolean("player")) && actual >= 0) {
+                                job.put("bytes", actual)
+                            }
+                            val reason = if (e is MediaHttpException) "HTTP ${e.code}" else "Network interrupted"
+                            job.put("status", DownloadManager.STATUS_PENDING)
+                                .put("detail", "$reason · Retry ${runAttemptCount + 1}/$RETRY_LIMIT")
+                        }
+                    }
+                    return@withContext Result.retry()
+                }
+            }
             // Do not turn a refused Range, lost grant or server error into data loss.
             // Only an explicit Restart/Delete may discard a nonempty destination.
             val keep = latest != null && partial != null && actual != 0L

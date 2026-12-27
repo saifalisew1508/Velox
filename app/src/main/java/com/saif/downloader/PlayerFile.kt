@@ -9,6 +9,7 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.WebRequest
+import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
 import java.io.BufferedInputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -19,25 +20,34 @@ import kotlin.coroutines.resumeWithException
 // Never persist signed links in WorkManager input, history or notification text.
 internal object PlayerFiles {
     val pending=ConcurrentHashMap<Long,String>()
-    private suspend fun fetch(context:Context,url:String):WebResponse=withContext(Dispatchers.Main){
+    private suspend fun fetch(context:Context,url:String,control:TransferControl):WebResponse=withContext(Dispatchers.Main){
         val executor=GeckoWebExecutor(GeckoHost.get(context))
         val request=WebRequest.Builder(url).method("GET").build()
         val result=CompletableDeferred<WebResponse>()
-        executor.fetch(request,GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS).accept({response->
-            if(response==null)result.completeExceptionally(java.io.IOException())
-            else if(!result.complete(response))response.discardBody()
-        },{result.completeExceptionally(java.io.IOException())})
-        try{withTimeout(30000){result.await()}}
-        catch(e:Exception){result.cancel();throw e}
+        control.track(result) { result.completeExceptionally(TransferPaused()) }
+        try {
+            executor.fetch(request, GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS).accept({ response ->
+                if (response == null) result.completeExceptionally(NetworkInterrupted())
+                else if (!result.complete(response)) response.discardBody()
+            }, { error ->
+                val failure = if (error is WebRequestError && error.category == WebRequestError.ERROR_CATEGORY_NETWORK)
+                    NetworkInterrupted(error) else IllegalStateException("Could not connect to the video server")
+                result.completeExceptionally(failure)
+            })
+            withTimeout(30000) { result.await() }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            throw NetworkInterrupted(e)
+        } finally {
+            control.forget(result)
+            result.cancel()
+        }
     }
 
     suspend fun save(context:Context,store:StreamStore,id:Long,record:JSONObject,control:TransferControl){
         val url=pending[id]?:error("Link expired. Start again from the video page.")
         store.update(id){it.put("status",DownloadManager.STATUS_RUNNING).put("detail","Connecting")}
-        val response=try{fetch(context,url)}catch(e:Exception){
-            currentCoroutineContext().ensureActive()
-            error("Could not connect to the video server")
-        }
+        val response = fetch(context, url, control)
         control.track(response) { response.body?.close() }
         if(response.statusCode!=200 && response.statusCode!=206){
             response.discardBody()
@@ -56,7 +66,7 @@ internal object PlayerFiles {
             input.mark(128)
             var length=0
             while(length<prefix.size){
-                val read=input.read(prefix,length,prefix.size-length)
+                val read=networkRead { input.read(prefix,length,prefix.size-length) }
                 if(read<=0)break
                 length+=read
             }
@@ -82,7 +92,7 @@ internal object PlayerFiles {
                     while(true){
                         currentCoroutineContext().ensureActive()
                         control.checkRunning()
-                        val count=input.read(bytes)
+                        val count=networkRead { input.read(bytes) }
                         if(count<0)break
                         out.write(bytes,0,count)
                         n+=count
@@ -95,7 +105,7 @@ internal object PlayerFiles {
                 }
                 currentCoroutineContext().ensureActive()
                 control.checkRunning()
-                check(n>0&&(expected==null||n==expected)){"Incomplete video"}
+                checkBodyLength(n, expected ?: -1L)
                 finishOutput(context,dest)
                 store.update(id){it.put("status",DownloadManager.STATUS_SUCCESSFUL).put("bytes",n).put("total",n).put("detail","")}
                 complete=true

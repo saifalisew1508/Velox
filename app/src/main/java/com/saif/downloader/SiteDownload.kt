@@ -53,7 +53,7 @@ internal object Attachments {
                     while(true){
                         currentCoroutineContext().ensureActive()
                         control.checkRunning()
-                        val n=input.read(buffer)
+                        val n=networkRead { input.read(buffer) }
                         if(n<0)break
                         if(n==0)continue
                         out.write(buffer,0,n)
@@ -68,8 +68,7 @@ internal object Attachments {
             }
             currentCoroutineContext().ensureActive()
             control.checkRunning()
-            check(count>0){"The website returned an empty file"}
-            check(expected<0||count==expected){"Incomplete file. Received $count of $expected bytes."}
+            checkBodyLength(count, expected)
             check(store.get(id)!=null){"Download cancelled"}
             finishOutput(context,uri)
             store.update(id){it.put("status",DownloadManager.STATUS_SUCCESSFUL).put("bytes",count).put("total",count)
