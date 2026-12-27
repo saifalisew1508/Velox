@@ -42,6 +42,25 @@ internal class TransferSecrets(keyProvider: () -> SecretKey = ::loadTransferKey)
     fun forget(id: Long) { recent.remove(id) }
     fun legacy(record: JSONObject) = !record.has(ENVELOPE) && requestFields.any { record.has(it) }
 
+    fun hideRequest(record: JSONObject) {
+        requestFields.forEach { record.remove(it) }
+        record.remove(ENVELOPE)
+        record.put("sourceLocked", true)
+    }
+
+    fun forImport(id: Long, saved: JSONObject): JSONObject {
+        if (!saved.has(ENVELOPE)) return JSONObject(encode(id, saved))
+        // Preserve the existing ID-bound ciphertext even when Keystore is locked.
+        // Never pass a sealed row through encode() as if it were decrypted.
+        require(saved.getString(ENVELOPE).isNotBlank() && requestFields.none { saved.has(it) })
+        if (saved.optBoolean("private")) {
+            saved.remove("site")
+            saved.remove("icon")
+            if (saved.optInt("status") == DownloadManager.STATUS_SUCCESSFUL) saved.remove(ENVELOPE)
+        }
+        return saved
+    }
+
     private fun seal(id: Long, text: String): String {
         recent[id]?.takeIf { it.plaintext == text }?.let { return it.envelope }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
