@@ -1,6 +1,7 @@
 package com.saif.downloader
 
 import android.content.SharedPreferences
+import com.saif.downloader.TransferDatabase.Flags
 import com.saif.downloader.TransferDatabase.Job
 import org.json.JSONObject
 
@@ -90,4 +91,33 @@ internal class TransferImport(
 
     fun locked(id: Long): JSONObject? = deferred[id]?.let { JSONObject(it.toString()) }
     fun lockedIds(): Set<Long> = deferred.keys
+}
+
+private val legacyFlag = Regex("""(hidden|queued|handled)_(-?[0-9]+)""")
+
+// Called once per process under StreamStore.lock. INSERT IGNORE keeps a consumed
+// completion consumed if the process dies between Room and preference cleanup.
+internal fun importTransferFlags(preferences: SharedPreferences, jobs: TransferDatabase.Jobs) {
+    val values = preferences.all
+    val keys = mutableListOf<String>()
+    val ids = mutableSetOf<Long>()
+    for ((key, value) in values) {
+        if (value !is Boolean) continue
+        val match = legacyFlag.matchEntire(key) ?: continue
+        val id = match.groupValues[2].toLongOrNull() ?: continue
+        if (id.toString() != match.groupValues[2]) continue
+        keys.add(key)
+        ids.add(id)
+    }
+    if (ids.isEmpty()) return
+    jobs.importFlags(ids.map { jobId ->
+        Flags().apply {
+            id = jobId
+            hidden = values["hidden_$jobId"] == true
+            completionPending = values["queued_$jobId"] == true && values["handled_$jobId"] != true
+        }
+    })
+    val cleanup = preferences.edit()
+    keys.forEach { cleanup.remove(it) }
+    cleanup.commit()
 }

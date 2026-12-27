@@ -12,7 +12,7 @@ run_download_test() {
   grep -Fq "OK ($count)" "$log"
 }
 
-run_download_test TransferMigrationTest "3 tests"
+run_download_test TransferMigrationTest "5 tests"
 run_download_test DownloadRestartTest#prepare "1 test"
 adb shell am force-stop "$app"
 run_download_test DownloadRestartTest#resumeInNewProcess "1 test"

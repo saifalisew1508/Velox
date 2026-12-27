@@ -97,4 +97,56 @@ class TransferMigrationTest {
             assertEquals(JSONObject(old).getString("url"), secrets.decode(row.id, row.protectedRecord()).getString("url"))
         }
     }
+
+    @Test fun completionAndHistorySurviveInterruptedPreferenceCleanup() {
+        fun seed() {
+            check(prefs.edit().putBoolean("hidden_-1", true).putBoolean("queued_-1", true)
+                .putBoolean("handled_9", true).putBoolean("queued_9", true)
+                .putBoolean("wifi_only", true).commit())
+        }
+        seed()
+        importTransferFlags(prefs, jobs)
+        assertTrue(prefs.getBoolean("wifi_only", false))
+        assertFalse(prefs.contains("queued_-1"))
+        assertTrue(jobs.flags().single().hidden)
+        assertEquals(0, jobs.claimCompletion(9))
+        assertEquals(1, jobs.claimCompletion(-1))
+        seed()
+        importTransferFlags(prefs, jobs)
+        assertEquals(0, jobs.claimCompletion(-1))
+        jobs.remove(-1)
+        assertTrue(jobs.flags().isEmpty())
+        jobs.queue(secrets.importRow(-2, old))
+        jobs.hide(-2)
+        assertTrue(jobs.flags().single().hidden)
+        assertEquals(1, jobs.claimCompletion(-2))
+    }
+
+    @Test fun databaseUpgradeLeavesPausedJobAndImportReceiptIntact() {
+        try {
+            context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { legacy ->
+                legacy.execSQL("CREATE TABLE transfers (id INTEGER NOT NULL PRIMARY KEY, " +
+                    "status INTEGER NOT NULL, work TEXT, pause INTEGER NOT NULL, bytes INTEGER NOT NULL, " +
+                    "total INTEGER NOT NULL, nextSegment INTEGER NOT NULL, output TEXT, detail TEXT, payload TEXT NOT NULL)")
+                legacy.execSQL("CREATE TABLE imported_transfers (id INTEGER NOT NULL PRIMARY KEY)")
+                legacy.execSQL("INSERT INTO transfers VALUES(-6, 4, 'previous', 0, 50, 100, 0, 'content://files/6', 'Paused', '{}')")
+                legacy.execSQL("INSERT INTO imported_transfers VALUES(-6)")
+                legacy.version = 1
+            }
+            val upgraded = Room.databaseBuilder(context, TransferDatabase::class.java, name)
+                .addMigrations(TransferDatabase.MIGRATION_1_2).build()
+            try {
+                val saved = upgraded.jobs().read(-6)
+                assertEquals(DownloadManager.STATUS_PAUSED, saved.status)
+                assertEquals(50L, saved.bytes)
+                assertEquals("content://files/6", saved.output)
+                assertTrue(upgraded.jobs().imported(-6))
+                assertTrue(upgraded.jobs().flags().isEmpty())
+            } finally {
+                upgraded.close()
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
 }
