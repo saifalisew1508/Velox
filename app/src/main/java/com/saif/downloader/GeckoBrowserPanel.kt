@@ -361,7 +361,8 @@ fun GeckoBrowserPanel(
                     Text(
                         "Play the post or open its photo. Available files appear here automatically.",
                     )
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy && cards.isEmpty()) LoadingRows("Checking media", 2)
+                else if (busy && LocalMotion.current.enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
                 LazyColumn(
                     Modifier.heightIn(max = 480.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),

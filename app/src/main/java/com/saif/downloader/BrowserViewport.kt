@@ -1,6 +1,9 @@
 package com.saif.downloader
 
 import android.net.Uri
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -96,19 +99,15 @@ internal fun BoxScope.BrowserViewport(
         },
     )
     PageProgress(tab, Modifier.align(Alignment.TopCenter))
-    if (
+    val showMedia =
         settings.flag("floating", true) &&
             tab.videoPresent &&
             tab.url.startsWith("http")
-    ) {
-        val available =
-            tab.sources.values.count {
-                it.kind == "Video" || it.kind == "HLS" || it.kind == "DASH"
-            }
-        if (available > 0)
-            MediaHandle(if (tab.feedMode) tab.slots.size else available) {
-                open("Find media")
-            }
+    val available = if (showMedia) tab.sources.values.count {
+        it.kind == "Video" || it.kind == "HLS" || it.kind == "DASH"
+    } else 0
+    MediaHandle(available > 0, if (tab.feedMode) tab.slots.size else available) {
+        open("Find media")
     }
 }
 
@@ -119,6 +118,7 @@ private fun PageProgress(tab: GeckoTab, modifier: Modifier) {
         val value =
             androidx.compose.animation.core.animateFloatAsState(
                 progress / 100f,
+                animationSpec = if (LocalMotion.current.enabled) tween(160) else snap(),
                 label = "Page load",
             )
         Canvas(modifier.fillMaxWidth().height(3.dp)) {
@@ -128,9 +128,19 @@ private fun PageProgress(tab: GeckoTab, modifier: Modifier) {
 }
 
 @Composable
-private fun MediaHandle(count: Int, onClick: () -> Unit) {
+private fun MediaHandle(visible: Boolean, count: Int, onClick: () -> Unit) {
     var x by androidx.compose.runtime.saveable.rememberSaveable { mutableFloatStateOf(.94f) }
     var y by androidx.compose.runtime.saveable.rememberSaveable { mutableFloatStateOf(.94f) }
+    if (!visible) return
+    val motion = LocalMotion.current.enabled
+    val scale = remember { Animatable(if (motion) .78f else 1f) }
+    LaunchedEffect(motion) {
+        if (motion && scale.value < 1f) {
+            scale.animateTo(1f, tween(170))
+            scale.animateTo(1.055f, tween(200))
+            scale.animateTo(1f, tween(240))
+        } else scale.snapTo(1f)
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val radius = with(LocalDensity.current) { 60.dp.toPx() }
         val w = (constraints.maxWidth - radius).coerceAtLeast(1f)
@@ -140,6 +150,11 @@ private fun MediaHandle(count: Int, onClick: () -> Unit) {
             modifier =
                 Modifier.offset { IntOffset((x * w).roundToInt(), (y * h).roundToInt()) }
                     .size(58.dp)
+                    .graphicsLayer {
+                        scaleX = if (motion) scale.value else 1f
+                        scaleY = scaleX
+                        alpha = ((scaleX - .78f) / .22f).coerceIn(0f, 1f)
+                    }
                     .pointerInput(w, h) {
                         detectDragGestures { change, delta ->
                             change.consume()

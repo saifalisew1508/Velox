@@ -54,7 +54,10 @@ internal fun StoreBrowser(initial:String,picks:Boolean,installed:List<WebExtensi
                 if(query.isNotEmpty())IconButton(onClick={query=""}){Icon(Icons.Default.Close,"Clear search")}
                 else IconButton(enabled=!loading,onClick={if(page>1)page=1 else refresh++}){Icon(Icons.Default.Refresh,"Refresh catalog")}
             })
-        if(loading)LinearProgressIndicator(Modifier.fillMaxWidth().padding(top=6.dp))
+        if (loading && pages.isEmpty()) LoadingRows("Loading extensions", 3)
+        else if (loading && LocalMotion.current.enabled)
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
+        else if (loading) Text("Updating extensions…")
         if(error)Row(verticalAlignment=Alignment.CenterVertically){
             Text(if(visible.isEmpty())"Catalog unavailable. Check your connection." else "Could not refresh. Showing saved results.",
                 Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
