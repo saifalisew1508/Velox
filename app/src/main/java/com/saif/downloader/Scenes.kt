@@ -33,7 +33,7 @@ internal val LocalPlane=compositionLocalOf<androidx.compose.ui.graphics.layer.Gr
     val state=remember(settings){SceneState(settings)}
     val layer=rememberGraphicsLayer()
     val name=state.name
-    val move=active&&state.live&&!saving&&name in scenes.take(7)&&android.animation.ValueAnimator.areAnimatorsEnabled()
+    val move=active&&state.live&&!saving&&name in scenes.take(7)&&LocalMotion.current.enabled
     LaunchedEffect(move){
         if(move)while(true){
             delay(50)
@@ -43,7 +43,7 @@ internal val LocalPlane=compositionLocalOf<androidx.compose.ui.graphics.layer.Gr
     }
     CompositionLocalProvider(LocalScene provides state,LocalPlane provides if(active&&name!="Plain")layer else null){
         Box(Modifier.fillMaxSize()){
-        val play=state.live&&!saving&&android.animation.ValueAnimator.areAnimatorsEnabled()
+        val play=state.live&&!saving&&LocalMotion.current.enabled
         val picture=wallpaperFrame(name,play,active)
         Box(Modifier.fillMaxSize().onGloballyPositioned{state.origin=it.positionOnScreen()}.drawWithContent{
             if(active&&name!="Plain"){

@@ -57,7 +57,13 @@ fun GlassScene(dark:Boolean,settings:AppSettings,active:Boolean,content:@Composa
         onDispose{context.unregisterReceiver(receiver)}
     }
     val optics=remember(settings){Optics(settings)}
-    CompositionLocalProvider(LocalOptics provides optics,LocalGlassChoice provides enabled,LocalGlass provides (enabled.value&&!saving&&LocalView.current.isHardwareAccelerated)){
+    val motion = rememberMotionPolicy(saving)
+    CompositionLocalProvider(
+        LocalMotion provides motion,
+        LocalOptics provides optics,
+        LocalGlassChoice provides enabled,
+        LocalGlass provides (enabled.value && !saving && LocalView.current.isHardwareAccelerated),
+    ) {
         Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background,contentColor=MaterialTheme.colorScheme.onBackground){
             Scene(settings,dark,saving,active,content)
         }
@@ -73,8 +79,9 @@ internal fun Modifier.lens(radius:Int=24,tint:Color=MaterialTheme.colorScheme.su
     val dark=tint.luminance()<.38f
     val edgeDp=LocalOptics.current.edge/10f
     val luster=LocalOptics.current.shine/100f
-    val image=LocalBackdrop.current
-    val plane=LocalPlane.current
+    val live = LocalMotion.current.liveGlass && !crystal
+    val image = if (live) LocalBackdrop.current else null
+    val plane = if (live) LocalPlane.current else null
     val scene=LocalScene.current
     val useLens=Build.VERSION.SDK_INT>=31 && !crystal && (image!=null || plane!=null)
     var location by remember{mutableStateOf(Offset.Zero)}
@@ -131,7 +138,7 @@ internal fun Modifier.lens(radius:Int=24,tint:Color=MaterialTheme.colorScheme.su
                 if(ice!=null && fill>0f)drawRect(ice,alpha=fill)
                 if(fallback && r>0f && luster>0f){
                     // Soft reflections for surfaces without a usable wallpaper.
-                    for(i in 1..6){
+                    for(i in 1..6 step if (live) 1 else 3){
                         val width=r*.12f*i
                         drawRoundRect(shoulder,cornerRadius=CornerRadius(r),style=Stroke(width),
                             alpha=luster*.048f*(7-i)/6f)
@@ -172,7 +179,7 @@ internal fun Modifier.glassRow():Modifier = if(!LocalGlass.current)this else
 // Track the touch in the initial pass so normal clicks, scrolling and dragging keep ownership.
 @Composable
 internal fun Modifier.glassMotion():Modifier{
-    if(!LocalGlass.current||!android.animation.ValueAnimator.areAnimatorsEnabled())return this
+    if(!LocalGlass.current||!LocalMotion.current.enabled)return this
     var held by remember{mutableStateOf(false)}
     var point by remember{mutableStateOf(Offset.Zero)}
     val pressure=animateFloatAsState(if(held)1f else 0f,

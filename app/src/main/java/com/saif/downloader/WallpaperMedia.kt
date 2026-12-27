@@ -169,10 +169,11 @@ internal fun DrawScope.wallShade(dark:Boolean){
             player.play()
             onDispose{player.release()}
         }
-        LaunchedEffect(texture){
+        val sample = LocalMotion.current.liveGlass
+        LaunchedEffect(texture, sample){
             while(isActive){
                 delay(50)
-                if((scene.pauseWallpaperSampling && frame.value!=null)||texture.tag!=true||viewport.height<=0||viewport.width<=0)continue
+                if(((!sample || scene.pauseWallpaperSampling) && frame.value!=null)||texture.tag!=true||viewport.height<=0||viewport.width<=0)continue
                 val aspect=viewport.width.toFloat()/viewport.height
                 val w=(640*minOf(1f,aspect)).roundToInt()
                 val h=(w/aspect).roundToInt()
