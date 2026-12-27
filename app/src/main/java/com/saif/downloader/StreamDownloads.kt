@@ -14,6 +14,9 @@ import android.provider.MediaStore
 import androidx.core.app.NotificationCompat
 import androidx.work.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -54,6 +57,18 @@ internal fun JSONObject.queueAs(workId: String) {
         .put("detail", "Queued")
 }
 
+internal fun JSONObject.pauseForSystemStop(workId: String, reason: Int, startDenied: Boolean) {
+    if (!runnableBy(workId)) return
+    when {
+        optBoolean("pause") -> markPaused()
+        reason == WorkInfo.STOP_REASON_FOREGROUND_SERVICE_TIMEOUT ->
+            markPaused("Background time limit reached. Open Velox and resume.")
+        startDenied -> markPaused("Android blocked background work. Open Velox and resume.")
+    }
+}
+
+private class TransferStillClosing : IllegalStateException()
+
 class StreamStore(private val context: Context) {
     private val prefs=context.getSharedPreferences("stream_jobs",Context.MODE_PRIVATE)
     companion object {
@@ -71,18 +86,17 @@ class StreamStore(private val context: Context) {
             check(put(id, job))
             return@synchronized null
         }
-        check(workId !in active) { "Transfer already active" }
+        if (workId in active) throw TransferStillClosing()
         active[workId] = control
         job
     }
 
-    internal fun end(id: Long, workId: String) = synchronized(lock) {
+    internal fun end(id: Long, workId: String, reason: Int, startDenied: Boolean) = synchronized(lock) {
         active.remove(workId)
         val job = get(id) ?: return@synchronized
-        if (job.runnableBy(workId) && job.optBoolean("pause")) {
-            job.markPaused()
-            check(put(id, job))
-        }
+        if (!job.runnableBy(workId)) return@synchronized
+        job.pauseForSystemStop(workId, reason, startDenied)
+        if (job.optInt("status") == DownloadManager.STATUS_PAUSED) check(put(id, job))
     }
     fun get(id:Long):JSONObject?=synchronized(lock){prefs.getString(id.toString(),null)?.let{JSONObject(it)}}
     fun put(id:Long,record:JSONObject)=synchronized(lock){prefs.edit().putString(id.toString(),record.toString()).commit()}
@@ -99,6 +113,11 @@ class StreamStore(private val context: Context) {
             if(raw !is String)return@mapNotNull null
             cachedRows[id]?.takeIf{it.first==raw}?.let{return@mapNotNull it.second}
             val j=JSONObject(raw)
+            // Process death between storing a pause request and closing its worker.
+            if (j.optBoolean("pause") && j.optString("work") !in active && j.runnableBy(j.optString("work"))) {
+                j.markPaused()
+                check(put(id, j))
+            }
             Transfer(id,j.optString("title"),j.optString("url"),j.optString("mime","video/mp2t"),j.optInt("status",DownloadManager.STATUS_PENDING),
                 0,j.optLong("bytes"),j.optLong("total",-1),!j.optBoolean("player")&&!j.optBoolean("file"),j.optString("detail").takeIf{it.isNotBlank()},
                 !j.optBoolean("restartRequired") && (j.has("trackSet") ||
@@ -317,6 +336,8 @@ internal fun resumeIndex(samePlaylist:Boolean,index:Int,count:Int,recorded:Long,
 class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params) {
     private val control = TransferControl()
     private val workerParamsId=params.id
+    private fun systemStopReason(): Int =
+        if (Build.VERSION.SDK_INT >= 35) stopReason else WorkInfo.STOP_REASON_NOT_STOPPED
     private val store=StreamStore(context)
     private val id=inputData.getLong("id",0)
     private val requestContext by lazy { val j=store.get(id);MediaRequestContext(j?.optString("referer")?.takeIf{it.isNotBlank()},j?.optString("userAgent")?.takeIf{it.isNotBlank()}) }
@@ -430,13 +451,34 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
         return if(Build.VERSION.SDK_INT>=29)ForegroundInfo(id.hashCode(),note,ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)else ForegroundInfo(id.hashCode(),note)
     }
     override suspend fun doWork():Result=withContext(Dispatchers.IO) {
-        val record = store.begin(id, workerParamsId.toString(), control) ?: return@withContext Result.success()
+        val record = try {
+            store.begin(id, workerParamsId.toString(), control)
+        } catch (_: TransferStillClosing) {
+            return@withContext Result.retry()
+        } ?: return@withContext Result.success()
         val recovering=record.optBoolean("recover")
         val resolver=applicationContext.contentResolver
         var output:Uri?=record.optString("output").takeIf{it.isNotBlank()}?.let(Uri::parse)
         val folder=File(applicationContext.cacheDir,"stream-"+workerParamsId)
+        // CoroutineWorker.onStopped is final. Closing the socket in a child also
+        // interrupts blocking network reads when WorkManager cancels the parent.
+        val closer = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                control.stop()
+            }
+        }
+        var startDenied = false
         try {
-            setForeground(foreground(record.optString("title")))
+            try {
+                setForeground(foreground(record.optString("title")))
+            } catch (failure: Exception) {
+                if (Build.VERSION.SDK_INT < 31 || generateSequence<Throwable>(failure) { it.cause }
+                        .none { it is android.app.ForegroundServiceStartNotAllowedException }) throw failure
+                startDenied = true
+                return@withContext Result.success()
+            }
             if(record.optBoolean("attachment") && !recovering && output==null){
                 output?.let{runCatching{removeOutput(applicationContext,it)}}
                 output=null
@@ -612,6 +654,10 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             store.update(id){it.put("status",DownloadManager.STATUS_SUCCESSFUL).put("bytes",bytes).put("total",bytes).put("detail","")}
             Result.success()
         }catch(e:Exception){
+            if (systemStopReason() == WorkInfo.STOP_REASON_FOREGROUND_SERVICE_TIMEOUT) {
+                coroutineContext.ensureActive()
+                return@withContext Result.success()
+            }
             val pending = store.get(id)
             if (pending != null && pending.runnableBy(workerParamsId.toString()) && pending.optBoolean("pause")) {
                 if (pending.optBoolean("file") || pending.optBoolean("player")) {
@@ -670,6 +716,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             } else if(e is MediaHttpException)mediaHttpFailure(e.code) else if(record.optBoolean("player")&&e !is IllegalStateException&&e !is IllegalArgumentException)"Video transfer interrupted" else e.message?.take(180)?:"Stream download failed")}
             Result.failure()
         } finally {
+            closer.cancel()
             try {
                 control.stop()
                 if (record.optBoolean("attachment")) Attachments.close(id)
@@ -679,7 +726,7 @@ class StreamWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                     trackDirectory(applicationContext.cacheDir, id).deleteRecursively()
                 }
             } finally {
-                store.end(id, workerParamsId.toString())
+                store.end(id, workerParamsId.toString(), systemStopReason(), startDenied)
             }
         }
     }

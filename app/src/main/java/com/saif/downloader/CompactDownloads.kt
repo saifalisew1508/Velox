@@ -106,7 +106,7 @@ internal fun CompactDownload(
                 entry.failed -> if(entry.bytes>0)"${size(entry.bytes)} · ${entry.label}" else entry.label
                 entry.status==DownloadManager.STATUS_RUNNING -> if(details)amount else entry.label
                 !details -> entry.label
-                paused -> "Paused · $amount"
+                paused -> "${entry.label} · $amount"
                 entry.complete -> entry.name.substringAfterLast('.', "").takeIf{it.length in 1..6}?.uppercase()?.let{"$it · $amount"}?:"${entry.kind.label} · $amount"
                 else -> "$amount · ${entry.label}"
             }
