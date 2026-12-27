@@ -2,6 +2,12 @@ package com.saif.downloader
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.*
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,8 +36,16 @@ fun GeckoBrowserPanel(
 ) {
     val tab = browser.current
     val hostWindow = LocalActivity.current?.window
-    var dialog by remember(tab) { mutableStateOf("") }
-    val shield = tab.privateMode || (dialog == "Tabs" && browser.tabs.any { it.privateMode })
+    var detail by remember(tab) { mutableStateOf("") }
+    val overview = remember(browser) { MutableTransitionState(false) }
+    val dialog = if (overview.targetState) "Tabs" else detail
+    val showingTabs = overview.currentState || overview.targetState || !overview.isIdle
+    val motion = LocalMotion.current.enabled
+    // Keep protection through the exit of the last private card, including Undo.
+    var hadPrivate by remember(showingTabs) { mutableStateOf(false) }
+    val containsPrivate = showingTabs && browser.tabs.any { it.privateMode }
+    if (containsPrivate) SideEffect { hadPrivate = true }
+    val shield = tab.privateMode || containsPrivate || hadPrivate
     DisposableEffect(shield, hostWindow) {
         val secure = android.view.WindowManager.LayoutParams.FLAG_SECURE
         val added =
@@ -55,7 +69,7 @@ fun GeckoBrowserPanel(
             results = emptyList()
             revision++
         }
-        dialog = "Media"
+        detail = "Media"
     }
     val slots = tab.slots
     val secondsNow = tab.playerSeconds
@@ -147,61 +161,85 @@ fun GeckoBrowserPanel(
             busy = false
         }
     }
-    BackHandler(tab.surface == TabSurface.WEB) { browser.goBack(tab) }
+    BackHandler(!showingTabs && tab.surface == TabSurface.WEB) { browser.goBack(tab) }
     if (dialog == "VPN/DNS") {
-        NetworkScreen(browser, settings) { dialog = "" }
+        NetworkScreen(browser, settings) { detail = "" }
         return
     }
     if (dialog == "History" || dialog == "Bookmarks") {
-        LibraryScreen(browser, settings, dialog) { dialog = "" }
+        LibraryScreen(browser, settings, dialog) { detail = "" }
         return
     }
     ExtensionPopup(browser.addons)
     if (dialog == "Extensions") {
-        GeckoExtensions(browser, onClose = { dialog = "" })
+        GeckoExtensions(browser, onClose = { detail = "" })
         return
     }
-    BrowserChrome(
-        browser,
-        settings,
-        dialog,
-        { action ->
-            dialog = ""
-            when (action) {
-                "Settings" -> onSettings()
-                "Ad blocking" -> {
-                    browser.startSection = "Ad blocking"
-                    onSettings()
-                }
-                "Search settings" -> {
-                    browser.startSection = "Search"
-                    onSettings()
-                }
-                "Tab settings" -> {
-                    browser.startSection = "Tabs"
-                    onSettings()
-                }
-                "Customize homepage" -> {
-                    browser.startSection = "Homepage"
-                    onSettings()
-                }
-                "Protection settings" -> {
-                    browser.startSection = "Enhanced Tracking Protection"
-                    onSettings()
-                }
-                "Passwords" -> {
-                    browser.startSection = "Passwords and Autofill"
-                    onSettings()
-                }
-                "Quit" -> onQuit()
-                "Downloads",
-                "Files" -> onPage(action)
-                "Legacy browser" -> onLegacy()
-                "Find media" -> find()
-                else -> dialog = action
+    fun route(action: String) {
+        overview.targetState = action == "Tabs"
+        detail = ""
+        when (action) {
+            "Settings" -> onSettings()
+            "Ad blocking" -> {
+                browser.startSection = "Ad blocking"
+                onSettings()
             }
-        },
-    )
+            "Search settings" -> {
+                browser.startSection = "Search"
+                onSettings()
+            }
+            "Tab settings" -> {
+                browser.startSection = "Tabs"
+                onSettings()
+            }
+            "Customize homepage" -> {
+                browser.startSection = "Homepage"
+                onSettings()
+            }
+            "Protection settings" -> {
+                browser.startSection = "Enhanced Tracking Protection"
+                onSettings()
+            }
+            "Passwords" -> {
+                browser.startSection = "Passwords and Autofill"
+                onSettings()
+            }
+            "Quit" -> onQuit()
+            "Downloads",
+            "Files" -> onPage(action)
+            "Legacy browser" -> onLegacy()
+            "Find media" -> find()
+            "Tabs" -> Unit
+            else -> detail = action
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        if (!(overview.currentState && overview.targetState && overview.isIdle)) {
+            Box(if (showingTabs) Modifier.clearAndSetSemantics {} else Modifier) {
+                BrowserChrome(browser, settings, dialog, ::route)
+            }
+        }
+        AnimatedVisibility(
+            visibleState = overview,
+            enter = if (motion) fadeIn(tween(155)) + scaleIn(tween(205), initialScale = .95f)
+                else EnterTransition.None,
+            exit = if (motion) fadeOut(tween(145)) + scaleOut(tween(155), targetScale = .96f)
+                else ExitTransition.None,
+        ) {
+            // A modal hit target keeps empty grid space from forwarding touches to a web view.
+            val exiting = !overview.targetState
+            Box(Modifier.fillMaxSize().pointerInput(exiting) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (exiting) event.changes.forEach { it.consume() }
+                    }
+                }
+            }) {
+                TabGrid(browser, settings.flag("previews", true), settings, ::route) { route("") }
+            }
+        }
+    }
     browser.attachment?.let { response ->
         if (browser.attachmentTab === tab) SiteDownload(browser, response) { onPage("Downloads") }
         else
@@ -214,7 +252,7 @@ fun GeckoBrowserPanel(
             }
     }
     if (dialog == "Protection")
-        ModalBottomSheet(onDismissRequest = { dialog = "" }) {
+        ModalBottomSheet(onDismissRequest = { detail = "" }) {
             Column(
                 Modifier.fillMaxWidth().padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -262,7 +300,7 @@ fun GeckoBrowserPanel(
                 }
                 TextButton(
                     onClick = {
-                        dialog = ""
+                        detail = ""
                         browser.startSection = "Enhanced Tracking Protection"
                         onSettings()
                     },
@@ -273,7 +311,7 @@ fun GeckoBrowserPanel(
         }
     if (dialog == "Media")
         ModalBottomSheet(
-            onDismissRequest = { dialog = "" },
+            onDismissRequest = { detail = "" },
             containerColor = MaterialTheme.colorScheme.background,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
@@ -306,7 +344,7 @@ fun GeckoBrowserPanel(
                         )
                         TextButton(
                             onClick = {
-                                dialog = ""
+                                detail = ""
                                 results = emptyList()
                                 browser.reload()
                             },
@@ -389,15 +427,15 @@ fun GeckoBrowserPanel(
                         MediaResultCard(
                             display,
                             {
-                                dialog = ""
+                                detail = ""
                                 onVerifiedDownload(it)
                             },
                             {
                                 preview = it
-                                dialog = ""
+                                detail = ""
                             },
                             { url, title, request ->
-                                dialog = ""
+                                detail = ""
                                 onStream(url, title, request)
                             },
                             card.choices,

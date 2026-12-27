@@ -1,7 +1,6 @@
 package com.saif.downloader
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
@@ -39,7 +38,7 @@ internal fun TabGrid(
     var menu by remember { mutableStateOf(false) }
     var list by remember { mutableStateOf(settings.choice("tabsLayout", "Grid") == "List") }
     val colors = MaterialTheme.colorScheme
-    BackHandler {
+    val back = Modifier.previewBack {
         if (search) {
             search = false
             filter = ""
@@ -54,6 +53,7 @@ internal fun TabGrid(
         }
     }
     Scaffold(
+        modifier = back,
         snackbarHost = {
             if (undo != null)
                 key(undo) {
@@ -121,7 +121,7 @@ internal fun TabGrid(
             }
         },
     ) { padding ->
-        Column(Modifier.padding(padding)) {
+        Column(Modifier.padding(padding).modeReveal(privateMode, colors.background)) {
             Row(
                 Modifier.fillMaxWidth().background(colors.surface),
                 verticalAlignment = Alignment.CenterVertically,
@@ -190,137 +190,139 @@ internal fun TabGrid(
                     else if (privateMode) "No private tabs" else "No open tabs",
                     Modifier.padding(24.dp),
                 )
-            LazyVerticalGrid(
-                if (list) GridCells.Fixed(1) else GridCells.Adaptive(148.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(16.dp),
-            ) {
-                items(visible, key = { it.previewKey }) { item ->
-                    val active = item == browser.current
-                    Surface(
-                        onClick = {
-                            browser.activate(item)
-                            close()
-                        },
-                        modifier =
-                            Modifier.sideDismiss {
-                                browser.closeTab(browser.tabs.indexOf(item), true)
+            key(privateMode) {
+                LazyVerticalGrid(
+                    if (list) GridCells.Fixed(1) else GridCells.Adaptive(148.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(16.dp),
+                ) {
+                    items(visible, key = { it.previewKey }) { item ->
+                        val active = item == browser.current
+                        Surface(
+                            onClick = {
+                                browser.activate(item)
+                                close()
                             },
-                        shape = RoundedCornerShape(16.dp),
-                        border = if (active) BorderStroke(3.dp, colors.primary) else null,
-                        color = colors.surface,
-                        shadowElevation = 2.dp,
-                    ) {
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                val domain = Uri.parse(item.url).host.orEmpty().removePrefix("www.")
-                                Column(
-                                    Modifier.weight(1f)
-                                        .padding(start = 12.dp, top = 7.dp, bottom = 7.dp),
-                                ) {
-                                    Text(
-                                        item.title.ifBlank {
-                                            item.pageTitle.ifBlank {
-                                                domain.ifBlank {
-                                                    if (item.surface == TabSurface.HOME) "New tab"
-                                                    else "Opening page…"
-                                                }
-                                            }
-                                        },
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
-                                    if (domain.isNotBlank())
+                            modifier =
+                                Modifier.sideDismiss {
+                                    browser.closeTab(browser.tabs.indexOf(item), true)
+                                },
+                            shape = RoundedCornerShape(16.dp),
+                            border = if (active) BorderStroke(3.dp, colors.primary) else null,
+                            color = colors.surface,
+                            shadowElevation = 2.dp,
+                        ) {
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    val domain = Uri.parse(item.url).host.orEmpty().removePrefix("www.")
+                                    Column(
+                                        Modifier.weight(1f)
+                                            .padding(start = 12.dp, top = 7.dp, bottom = 7.dp),
+                                    ) {
                                         Text(
-                                            domain,
-                                            maxLines = 1,
+                                            item.title.ifBlank {
+                                                item.pageTitle.ifBlank {
+                                                    domain.ifBlank {
+                                                        if (item.surface == TabSurface.HOME) "New tab"
+                                                        else "Opening page…"
+                                                    }
+                                                }
+                                            },
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelMedium,
                                         )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        browser.closeTab(browser.tabs.indexOf(item), true)
-                                    },
-                                ) {
-                                    Icon(Icons.Default.Close, "Close tab", Modifier.size(18.dp))
-                                }
-                            }
-                            if (!list)
-                                Box(
-                                    Modifier.fillMaxWidth()
-                                        .aspectRatio(1.06f)
-                                        .background(colors.background),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    val image = item.previewImage
-                                    if (image != null && previews && !privateMode)
-                                        Image(
-                                            image.asImageBitmap(),
-                                            "Page preview",
-                                            Modifier.fillMaxSize(),
-                                            contentScale = ContentScale.Crop,
-                                            alignment = Alignment.TopCenter,
-                                        )
-                                    else if (privateMode) Icon(Icons.Default.Lock, "Private tab")
-                                    else if (item.surface == TabSurface.HOME)
-                                        coil.compose.AsyncImage(
-                                            R.drawable.velox,
-                                            null,
-                                            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
-                                        )
-                                    else if (item.url.isBlank()) Text("Opening page…")
-                                    else {
-                                        val uri = Uri.parse(item.url)
-                                        val site = uri.host.orEmpty().removePrefix("www.")
-                                        Column(
-                                            Modifier.fillMaxWidth().padding(10.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                        ) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = colors.primaryContainer,
-                                            ) {
-                                                Text(
-                                                    site.take(1).uppercase().ifBlank { "V" },
-                                                    Modifier.padding(
-                                                        horizontal = 15.dp,
-                                                        vertical = 8.dp,
-                                                    ),
-                                                    style = MaterialTheme.typography.titleLarge,
-                                                )
-                                            }
+                                        if (domain.isNotBlank())
                                             Text(
-                                                site,
-                                                Modifier.padding(top = 5.dp),
+                                                domain,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
-                                                style = MaterialTheme.typography.labelMedium,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.onSurfaceVariant,
                                             )
-                                            Text(
-                                                uri.lastPathSegment.orEmpty().replace('-', ' '),
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                                style = MaterialTheme.typography.bodySmall,
-                                            )
-                                        }
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            browser.closeTab(browser.tabs.indexOf(item), true)
+                                        },
+                                    ) {
+                                        Icon(Icons.Default.Close, "Close tab", Modifier.size(18.dp))
                                     }
                                 }
-                        }
-                    }
-                }
-                if (!privateMode && settings.flag("tabReport", true))
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            TextButton(onClick = { open("Protection") }) {
-                                Icon(Icons.Default.Lock, null, Modifier.size(16.dp))
-                                Text("  Privacy report")
+                                if (!list)
+                                    Box(
+                                        Modifier.fillMaxWidth()
+                                            .aspectRatio(1.06f)
+                                            .background(colors.background),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        val image = item.previewImage
+                                        if (image != null && previews && !privateMode)
+                                            Image(
+                                                image.asImageBitmap(),
+                                                "Page preview",
+                                                Modifier.fillMaxSize(),
+                                                contentScale = ContentScale.Crop,
+                                                alignment = Alignment.TopCenter,
+                                            )
+                                        else if (privateMode) Icon(Icons.Default.Lock, "Private tab")
+                                        else if (item.surface == TabSurface.HOME)
+                                            coil.compose.AsyncImage(
+                                                R.drawable.velox,
+                                                null,
+                                                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
+                                            )
+                                        else if (item.url.isBlank()) Text("Opening page…")
+                                        else {
+                                            val uri = Uri.parse(item.url)
+                                            val site = uri.host.orEmpty().removePrefix("www.")
+                                            Column(
+                                                Modifier.fillMaxWidth().padding(10.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                            ) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = colors.primaryContainer,
+                                                ) {
+                                                    Text(
+                                                        site.take(1).uppercase().ifBlank { "V" },
+                                                        Modifier.padding(
+                                                            horizontal = 15.dp,
+                                                            vertical = 8.dp,
+                                                        ),
+                                                        style = MaterialTheme.typography.titleLarge,
+                                                    )
+                                                }
+                                                Text(
+                                                    site,
+                                                    Modifier.padding(top = 5.dp),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                )
+                                                Text(
+                                                    uri.lastPathSegment.orEmpty().replace('-', ' '),
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                )
+                                            }
+                                        }
+                                    }
                             }
                         }
                     }
+                    if (!privateMode && settings.flag("tabReport", true))
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                TextButton(onClick = { open("Protection") }) {
+                                    Icon(Icons.Default.Lock, null, Modifier.size(16.dp))
+                                    Text("  Privacy report")
+                                }
+                            }
+                        }
+                }
             }
         }
     }
@@ -330,7 +332,6 @@ internal fun takeTabPreview(
     view: GeckoView,
     tab: GeckoTab,
     browser: GeckoBrowser,
-    done: () -> Unit = {},
 ) {
     if (
         tab.privateMode ||
@@ -339,7 +340,6 @@ internal fun takeTabPreview(
             !view.isAttachedToWindow ||
             view.width < 2
     ) {
-        done()
         return
     }
     val url = tab.url
@@ -351,7 +351,6 @@ internal fun takeTabPreview(
             .accept(
                 { frame ->
                     if (frame == null || frame.width < 2 || frame.height < 2) {
-                        done()
                         return@accept
                     }
                     browser.fileScope.launch {
@@ -400,14 +399,12 @@ internal fun takeTabPreview(
                                     serial == tab.snapshotSerial
                             )
                                 tab.previewImage = thumb
-                            done()
-                        }
+                            }
                     }
                 },
-                { done() },
+                { /* Keep the placeholder if Gecko cannot capture a frame. */ },
             )
     }
-        .onFailure { done() }
 }
 
 @Composable

@@ -79,7 +79,6 @@ internal fun BrowserChrome(
         if (browser.focusAddress && dialog.isNotEmpty()) open("")
     }
     val allowPreview = settings.flag("previews", true) && !home && !tab.privateMode
-    var reveal by remember(dialog) { mutableStateOf(false) }
     LaunchedEffect(tab, view, tab.url, tab.captureVersion, allowPreview, dialog == "Tabs") {
         if (dialog == "Tabs") return@LaunchedEffect
         if (!allowPreview) return@LaunchedEffect
@@ -92,17 +91,11 @@ internal fun BrowserChrome(
     }
     LaunchedEffect(tab, dialog) {
         if (dialog == "Tabs") {
+            focus.clearFocus(force = true)
             editing = false
-            if (allowPreview && view != null && tab.previewImage == null) {
-                view?.let { takeTabPreview(it, tab, browser) { reveal = true } }
-                kotlinx.coroutines.delay(240)
-            }
-            reveal = true
+            if (allowPreview && tab.previewImage == null)
+                view?.let { takeTabPreview(it, tab, browser) }
         }
-    }
-    if (dialog == "Tabs" && reveal) {
-        TabGrid(browser, settings.flag("previews", true), settings, open) { open("") }
-        return
     }
     val requester = remember { androidx.compose.ui.focus.FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -491,7 +484,11 @@ internal fun BrowserChrome(
             }
         }
     }
-    Column(Modifier.fillMaxSize().background(backdrop)) {
+    Column(
+        Modifier.fillMaxSize()
+            .background(backdrop)
+            .modeReveal(tab.privateMode, if (tab.privateMode) Color(0xff39215f) else colors.background),
+    ) {
         if (!stripBottom) strip()
         if (!bottom) bar()
         if (dialog == "Find in page") {
