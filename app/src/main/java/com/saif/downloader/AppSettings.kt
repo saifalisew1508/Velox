@@ -125,6 +125,18 @@ class AppSettings(context: Context) {
         prefs.edit().putString("bookmarks", merged.bookmarks.joinToString("\n"))
             .putString("shortcuts", merged.shortcuts.joinToString("\n")).apply()
     }
+    // Keep titles, positions and URLs from the same snapshot, including duplicate URLs.
+    internal fun saveTabSession(urls: List<String>, times: List<String>, labels: List<String>) {
+        fun lines(values: List<String>) = values.joinToString("\n") {
+            it.replace('\r', ' ').replace('\n', ' ')
+        }
+        prefs.edit()
+            .putString("gecko_tabs", lines(urls))
+            .putString("gecko_times", lines(times))
+            .putString("gecko_labels", lines(labels))
+            .apply()
+    }
+
     fun save(key:String,values:List<String>){
         val clean=values.map{it.replace('\n',' ').replace('\r',' ')}
         val entries=if(key=="tabs"||key=="gecko_tabs")clean else clean.distinct()

@@ -92,6 +92,18 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
         }
     }
 
+    internal fun moveTab(from: GeckoTab, to: GeckoTab): Boolean {
+        val reordered = moveInGroup(tabs, from, to) { it.privateMode == from.privateMode }
+            ?: return false
+        val active = current
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            reordered.forEachIndexed { i, item -> if (tabs[i] !== item) tabs[i] = item }
+            selected = tabs.indexOf(active)
+        }
+        persist()
+        return true
+    }
+
     init {
         try {
             applyDns(settings.geckoDns, settings.dnsLevel(), settings.values("dnsExceptions"))
@@ -120,16 +132,21 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
                 "After one month" -> 30
                 else -> 0
             }
+        val slots = restoredSlots(times, urls.size)
+        val kept = mutableListOf<Pair<Int, GeckoTab>>()
         urls.forEachIndexed { i, url ->
             val stamp = times.getOrNull(i)?.substringAfter('|')?.toLongOrNull() ?: now
             if (keepRestoredTab(i, days, now, stamp)) {
                 newTab(url)
+                kept += slots[i] to tabs.last()
                 tabs.last().lastUse = stamp
                 tabs.last().title = labels.getOrNull(i)?.substringAfter('|', "").orEmpty()
             }
         }
         if (tabs.isEmpty()) newTab()
-        selected = 0
+        val initial = tabs.first()
+        kept.sortedBy { it.first }.forEachIndexed { i, pair -> tabs[i] = pair.second }
+        selected = tabs.indexOf(initial)
         if (settings.flag("private_start", false)) newTab(privateMode = true)
         else if (urls.isNotEmpty() && settings.openHome(now) && tabs.size < 20) newTab()
         initializing = false
@@ -341,18 +358,13 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
     fun persist() {
         if (closed || initializing || !settings.restoreTabs) return
         tabs.getOrNull(selected)?.lastUse = System.currentTimeMillis()
-        val normal =
-            tabs.filter { !it.privateMode }.sortedByDescending { it === tabs.getOrNull(selected) }
-        settings.save("gecko_tabs", normal.map { it.url })
-        settings.save(
-            "gecko_times",
-            normal.filter { validatedUrl(it.url) != null }.mapIndexed { i, t -> "$i|" + t.lastUse },
-        )
-        settings.save(
-            "gecko_labels",
-            normal
-                .filter { validatedUrl(it.url) != null }
-                .mapIndexed { i, t -> "$i|" + t.title.take(120) },
+        val normal = tabs.filter { !it.privateMode && validatedUrl(it.url) != null }
+        val active = tabs.getOrNull(selected)
+        val order = normal.indices.sortedByDescending { normal[it] === active }
+        settings.saveTabSession(
+            urls = order.map { normal[it].url },
+            times = order.map { "$it|" + normal[it].lastUse },
+            labels = order.map { "$it|" + normal[it].title.take(120) },
         )
     }
 
