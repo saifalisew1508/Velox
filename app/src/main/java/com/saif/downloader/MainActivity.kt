@@ -221,7 +221,7 @@ class MainActivity : ComponentActivity() {
                         }
                         val format=if(entry.stream)"m3u8"else mediaSuffix(entry.url).ifBlank{mediaSuffix(entry.name)}
                         if(settings.autoConvert(format)&&entry.mime!="video/mp4"){
-                            val uri=engine.localUri(entry.id)?:continue
+                            val uri = withContext(Dispatchers.IO) { engine.localUri(entry.id) } ?: continue
                             Toast.makeText(this@MainActivity,"Converting to MP4…",Toast.LENGTH_SHORT).show()
                             try{autoExportMp4(this@MainActivity,uri);Toast.makeText(this@MainActivity,"Converted MP4 saved",Toast.LENGTH_LONG).show()}
                             catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e;Toast.makeText(this@MainActivity,"MP4 conversion failed; original kept",Toast.LENGTH_LONG).show()}
@@ -467,7 +467,18 @@ class MainActivity : ComponentActivity() {
                             CompactDownload(entry,engine,settings.downloadDetails,!filesOnly,
                                 refresh={refresh()},notice={message->scope.launch{snack.showSnackbar(message)}},
                                 retry={if(entry.id>=0)download(entry.url) else {val page=LiveTransfers.links[entry.id]?.page?.takeUnless { entry.privateDownload } ?: entry.site.takeIf{it.isNotEmpty()}?.let{"https://$it"};if(page!=null)externalPage=page else Toast.makeText(this@MainActivity,"Original URL missing. Reopen the website.",1).show()}},
-                                convert={convertUri=engine.localUri(entry.id);converter=true},
+                                convert = {
+                                    scope.launch {
+                                        val uri = withContext(Dispatchers.IO) {
+                                            runCatching { engine.localUri(entry.id) }.getOrNull()
+                                        }
+                                        if (uri == null) snack.showSnackbar("File unavailable")
+                                        else {
+                                            convertUri = uri
+                                            converter = true
+                                        }
+                                    }
+                                },
                                 forget={forget(entry)},delete={deleting=entry})
                         }
                     }

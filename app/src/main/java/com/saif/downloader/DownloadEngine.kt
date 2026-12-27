@@ -166,11 +166,18 @@ class DownloadEngine(private val context: Context) {
 
     fun localUri(id:Long):Uri?=if(id<0)streams.get(id)?.optString("output")?.takeIf{it.isNotBlank()}?.let(Uri::parse) else manager.getUriForDownloadedFile(id)
 
-    fun open(id: Long) {
-        if(id<0){streams.open(id);return}
-        val uri = manager.getUriForDownloadedFile(id) ?: error("Downloaded file unavailable")
-        val mime = manager.getMimeTypeForDownloadedFile(id) ?: "application/octet-stream"
-        context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    // Resolve the URI and MIME type on the IO dispatcher. The caller launches
+    // the activity on the main thread only after the lookup has completed.
+    internal fun viewIntent(id: Long): Intent {
+        val job = if (id < 0) streams.get(id) else null
+        val uri = if (id < 0) {
+            job?.optString("output")?.takeIf(String::isNotBlank)?.let(Uri::parse)
+        } else manager.getUriForDownloadedFile(id)
+        checkNotNull(uri) { "Downloaded file unavailable" }
+        val mime = if (id < 0) job?.optString("mime", "video/mp2t")
+            else manager.getMimeTypeForDownloadedFile(id)
+        return Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, mime ?: "application/octet-stream")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 }

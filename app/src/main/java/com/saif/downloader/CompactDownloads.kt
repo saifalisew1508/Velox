@@ -70,16 +70,20 @@ internal fun CompactDownload(
             else -> change { engine.pauseStream(id) }
         }
     }
-    fun openWith(){
-        runCatching{
-            val uri=checkNotNull(engine.localUri(id))
-            val view=Intent(Intent.ACTION_VIEW).setDataAndType(uri,entry.mime?:context.contentResolver.getType(uri)?:"*/*")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            context.startActivity(Intent.createChooser(view,"Open with another app"))
-        }.onFailure{notice("File unavailable or no compatible app")}
+    fun openFile(chooser: Boolean = false) {
+        scope.launch {
+            try {
+                val view = withContext(Dispatchers.IO) { engine.viewIntent(id) }
+                context.startActivity(if (chooser) Intent.createChooser(view, "Open with another app") else view)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                notice("File unavailable or no compatible app")
+            }
+        }
     }
     Row(Modifier.fillMaxWidth().clickable {
-        if(entry.complete)runCatching{engine.open(id)}.onFailure{notice("Could not open file")}
+        if (entry.complete) openFile()
         else dialog=if (needsQuality) "Choose quality" else "Properties"
     }.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
         Box {
@@ -163,7 +167,7 @@ internal fun CompactDownload(
                 }
                 option("Properties",Icons.Default.Info){dialog="Properties"}
                 if(entry.complete){
-                    option("Open with another app",Icons.Default.ArrowForward,::openWith)
+                    option("Open with another app", Icons.Default.ArrowForward) { openFile(chooser = true) }
                     if(video)option("Convert to MP4",Icons.Default.PlayArrow,convert)
                     if(history)option("Remove from history",Icons.Default.Close,forget)
                 }

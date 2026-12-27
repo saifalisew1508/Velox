@@ -2,7 +2,6 @@ package com.saif.downloader
 
 import android.app.DownloadManager
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import androidx.work.*
 import java.util.UUID
@@ -289,10 +288,5 @@ class StreamStore(private val context: Context) {
         trackDirectory(context.cacheDir, id).deleteRecursively()
         record.optString("work").takeIf{it.isNotBlank()}?.let{WorkManager.getInstance(context).cancelWorkById(UUID.fromString(it))}
         record.optString("output").takeIf{it.isNotBlank()}?.let{runCatching{removeOutput(context,Uri.parse(it))}}
-    }
-    fun open(id:Long) {
-        val j=get(id)?:error("Stream file unavailable")
-        val uri=j.optString("output").takeIf{it.isNotBlank()}?.let(Uri::parse)?:error("Stream file unavailable")
-        context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,j.optString("mime","video/mp2t")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }
 }
