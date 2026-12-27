@@ -301,7 +301,10 @@ class MainActivity : ComponentActivity() {
                 surfaceContainer=Color(0xFFF5F3FB),surfaceContainerHigh=Color(0xFFF8F7FC))) {
                 Updates {
                 GlassScene(dark,settings,page!="Browser" || (geckoEnabled && gecko.value.current.surface==TabSurface.HOME)) {
-                    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                    val screen = if (page == "Downloads" || page == "Files")
+                        Modifier.previewBack { page = "Browser" }
+                    else Modifier
+                    Column(screen.fillMaxSize().safeDrawingPadding().imePadding()) {
                         if(page=="Downloads"||page=="Files")Row(Modifier.fillMaxWidth().height(60.dp),verticalAlignment=Alignment.CenterVertically){
                             IconButton(onClick={page="Browser"}){Icon(Icons.Default.ArrowBack,"Back")}
                             Text(page,Modifier.weight(1f).padding(start=12.dp),style=MaterialTheme.typography.headlineSmall)
@@ -321,7 +324,6 @@ class MainActivity : ComponentActivity() {
                 }
                 }
             }
-            BackHandler(page=="Downloads"||page=="Files") { page="Browser" }
         }
     }
 
@@ -474,34 +476,42 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                if (filtered.isEmpty()) {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.KeyboardArrowDown,null,Modifier.size(82.dp),tint=MaterialTheme.colorScheme.primary)
-                            Text(if(transfers.isEmpty())"No downloads yet" else "No matching downloads", style = MaterialTheme.typography.titleMedium)
-                            if (transfers.isEmpty() && !filesOnly) Text("Your Velox transfers will appear here.", style = MaterialTheme.typography.bodyMedium)
+                val motion = LocalMotion.current.enabled
+                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
+                    if (filtered.isEmpty()) {
+                        item(key = "empty") {
+                            val transition = if (motion) Modifier.animateItem() else Modifier
+                            Box(transition.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(82.dp),
+                                        tint = MaterialTheme.colorScheme.primary)
+                                    Text(if (transfers.isEmpty()) "No downloads yet" else "No matching downloads",
+                                        style = MaterialTheme.typography.titleMedium)
+                                    if (transfers.isEmpty() && !filesOnly)
+                                        Text("Your Velox transfers will appear here.", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
                         }
                     }
-                } else {
-                    LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=16.dp)){
-                        items(filtered,key={it.id}){entry->
-                            CompactDownload(entry,engine,settings.downloadDetails,!filesOnly,
-                                refresh={refresh()},notice={message->scope.launch{snack.showSnackbar(message)}},
-                                retry={if(entry.id>=0)download(entry.url) else {val page=LiveTransfers.links[entry.id]?.page?.takeUnless { entry.privateDownload } ?: entry.site.takeIf{it.isNotEmpty()}?.let{"https://$it"};if(page!=null)externalPage=page else Toast.makeText(this@MainActivity,"Original URL missing. Reopen the website.", Toast.LENGTH_LONG).show()}},
-                                convert = {
-                                    scope.launch {
-                                        val uri = withContext(Dispatchers.IO) {
-                                            runCatching { engine.localUri(entry.id) }.getOrNull()
-                                        }
-                                        if (uri == null) snack.showSnackbar("File unavailable")
-                                        else {
-                                            convertUri = uri
-                                            converter = true
-                                        }
+                    items(filtered,key={it.id}){entry->
+                        CompactDownload(entry,engine,settings.downloadDetails,!filesOnly,
+                            modifier = if (motion) Modifier.animateItem() else Modifier,
+                            refresh={refresh()},notice={message->scope.launch{snack.showSnackbar(message)}},
+                            retry={if(entry.id>=0)download(entry.url) else {val page=LiveTransfers.links[entry.id]?.page?.takeUnless { entry.privateDownload } ?: entry.site.takeIf{it.isNotEmpty()}?.let{"https://$it"};if(page!=null)externalPage=page else Toast.makeText(this@MainActivity,"Original URL missing. Reopen the website.", Toast.LENGTH_LONG).show()}},
+                            convert = {
+                                scope.launch {
+                                    val uri = withContext(Dispatchers.IO) {
+                                        runCatching { engine.localUri(entry.id) }.getOrNull()
                                     }
-                                },
-                                forget={forget(entry)},delete={deleting=entry})
-                        }
+                                    if (uri == null) snack.showSnackbar("File unavailable")
+                                    else {
+                                        convertUri = uri
+                                        converter = true
+                                    }
+                                }
+                            },
+                            forget={forget(entry)},delete={deleting=entry})
                     }
                 }
             }

@@ -27,7 +27,7 @@ import kotlinx.coroutines.*
 internal fun CompactDownload(
     entry:Transfer, engine:DownloadEngine, details:Boolean, history:Boolean,
     refresh:()->Unit, notice:(String)->Unit, retry:()->Unit, convert:()->Unit,
-    forget:()->Unit, delete:()->Unit
+    forget:()->Unit, delete:()->Unit, modifier: Modifier = Modifier
 ){
     val context=LocalContext.current
     val clipboard=LocalClipboardManager.current
@@ -82,7 +82,7 @@ internal fun CompactDownload(
             }
         }
     }
-    Row(Modifier.fillMaxWidth().clickable {
+    Row(modifier.fillMaxWidth().clickable {
         if (entry.complete) openFile()
         else dialog=if (needsQuality) "Choose quality" else "Properties"
     }.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
@@ -112,6 +112,7 @@ internal fun CompactDownload(
                     domain,Modifier.size(17.dp),onError={failedIcon=true})
             }
         }
+        CompletionMark(entry, Modifier.align(Alignment.BottomEnd).padding(2.dp).size(20.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
@@ -128,12 +129,7 @@ internal fun CompactDownload(
                 maxLines=1,overflow=TextOverflow.Ellipsis)
             if(entry.status==DownloadManager.STATUS_RUNNING)
                 Text("${size(entry.speed)}/s",style=MaterialTheme.typography.labelSmall,color=colors.primary,maxLines=1)
-            if(entry.active){
-                val bar=Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp))
-                val progress=entry.progress
-                if(progress==null && !paused)LinearProgressIndicator(modifier=bar)
-                else LinearProgressIndicator(progress={progress?:0f},modifier=bar)
-            }
+            if (entry.active) TransferProgress(entry)
         }
         if (needsQuality) {
             TextButton(onClick = { dialog = "Choose quality" }, enabled = !busy) { Text("Quality") }
