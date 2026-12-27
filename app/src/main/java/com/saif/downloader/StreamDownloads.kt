@@ -10,8 +10,6 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.*
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -31,219 +29,8 @@ class StreamWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     private val store = StreamStore(context)
     private val id = inputData.getLong("id", 0)
-    private val requestContext by lazy {
-        val j = store.get(id)
-        MediaRequestContext(
-            j?.optString("referer")?.takeIf { it.isNotBlank() },
-            j?.optString("userAgent")?.takeIf { it.isNotBlank() },
-        )
-    }
-
-    private fun disconnect(connection: HttpURLConnection) {
-        control.forget(connection)
-        connection.disconnect()
-    }
-
-    private fun connection(
-        url: String,
-        offset: Long = 0,
-        key: String = "",
-        span: LongRange? = null,
-    ): HttpURLConnection {
-        var current = validatedUrl(url) ?: error("Invalid URL")
-        repeat(5) {
-            val c = URL(current).openConnection() as HttpURLConnection
-            c.instanceFollowRedirects = false
-            c.connectTimeout = 15000
-            c.readTimeout = 20000
-            c.useCaches = false
-            requestContext.headers(current).forEach { (name, value) ->
-                c.setRequestProperty(name, value)
-            }
-            c.setRequestProperty("Accept-Encoding", "identity")
-            if (span != null) c.setRequestProperty("Range", "bytes=${span.first}-${span.last}")
-            else if (offset > 0) {
-                c.setRequestProperty("Range", "bytes=$offset-")
-                c.setRequestProperty("If-Range", key)
-            }
-            control.track(c) { c.disconnect() }
-            val code =
-                try {
-                    networkRead { c.responseCode }
-                } catch (e: Exception) {
-                    disconnect(c)
-                    throw e
-                }
-            if (code in 300..399) {
-                val next = c.getHeaderField("Location")
-                disconnect(c)
-                current = resolveMediaRedirect(current, next) ?: error("Invalid redirect")
-            } else {
-                if (code !in 200..299) {
-                    disconnect(c)
-                    throw MediaHttpException(code)
-                }
-                return c
-            }
-        }
-        error("Too many redirects")
-    }
-
-    private fun manifest(url: String): Pair<String, String> {
-        val c = connection(url)
-        try {
-            val data = networkRead {
-                c.inputStream
-            }
-                .use { input ->
-                    val out = java.io.ByteArrayOutputStream()
-                    val buf = ByteArray(8192)
-                    while (true) {
-                        val n = networkRead { input.read(buf) }
-                        if (n < 0) break
-                        require(out.size() + n <= 2 * 1024 * 1024) { "Playlist too large" }
-                        out.write(buf, 0, n)
-                    }
-                    checkBodyLength(out.size().toLong(), c.contentLengthLong)
-                    out.toString("UTF-8")
-                }
-            return data to c.url.toString()
-        } finally {
-            disconnect(c)
-        }
-    }
-
-    private suspend fun fetchSegment(part: MediaPart, folder: File, ts: Boolean): File {
-        val file = File.createTempFile("chunk-", ".part", folder)
-        val range = part.range
-        val c = connection(part.url, span = range)
-        try {
-            if (range != null) {
-                val reply = c.getHeaderField("Content-Range").orEmpty()
-                require(
-                    c.responseCode == 206 &&
-                        reply.startsWith("bytes ${range.first}-${range.last}/", true),
-                ) {
-                    "Server did not return the requested media range"
-                }
-            } else if (c.responseCode == 206)
-                require(fullFileRange(c.getHeaderField("Content-Range")) != null) {
-                    "Only part of the track was returned"
-                }
-            val type = c.contentType.orEmpty().lowercase()
-            require(
-                !type.startsWith("text/html") &&
-                    !type.contains("json") &&
-                    (!type.startsWith("text/") || ts),
-            ) {
-                "Invalid segment response"
-            }
-            networkRead { c.inputStream }
-                .use { input ->
-                    file.outputStream().use { out ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            control.checkRunning()
-                            val n = networkRead { input.read(buf) }
-                            if (n < 0) break
-                            if (n == 0) continue
-                            if (ts && out.channel.position() == 0L)
-                                require((buf[0].toInt() and 255) == 0x47) {
-                                    "Invalid MPEG-TS segment"
-                                }
-                            out.write(buf, 0, n)
-                        }
-                    }
-                }
-            if (range != null) checkBodyLength(file.length(), range.last - range.first + 1)
-            checkBodyLength(file.length(), c.contentLengthLong)
-            return file
-        } finally {
-            disconnect(c)
-        }
-    }
-
-    // Never pass a remote playlist or a server-controlled filename to FFmpeg.
-    private suspend fun muxMp4(
-        folder: File,
-        video: ClearPlaylist,
-        audio: ClearPlaylist?,
-        direct: Boolean,
-    ): File {
-        folder.deleteRecursively()
-        check(folder.mkdirs()) { "Cannot create track cache" }
-        val tracks =
-            TrackCache(
-                trackDirectory(applicationContext.cacheDir, id),
-                store,
-                id,
-                control,
-                workerParamsId.toString(),
-                { url, offset, key -> connection(url, offset, key) },
-                ::disconnect,
-            ) { part ->
-                fetchSegment(part, folder, false)
-            }
-        tracks.prepare(video, audio)
-        val picture = tracks.save("Video", video)
-        val sound = audio?.let { tracks.save("Audio", it) }
-        control.checkRunning()
-        currentCoroutineContext().ensureActive()
-        store.update(id) { it.put("detail", "Combining video and audio") }
-        val output = File(folder, "joined.mp4")
-        val formats = if (direct) "mov" else "mov,mpegts,aac,mp3,ac3,eac3"
-        val inputs = arrayOf("-protocol_whitelist", "file", "-format_whitelist", formats)
-        val extra =
-            if (sound == null) emptyArray<String>() else arrayOf(*inputs, "-i", sound.absolutePath)
-        val audioMap = if (sound == null) "0:a:0?" else "1:a:0"
-        fun mux(codec: String): Boolean {
-            val session =
-                com.arthenica.ffmpegkit.FFmpegSession.create(
-                    arrayOf(
-                        "-v",
-                        "error",
-                        "-nostdin",
-                        "-y",
-                        *inputs,
-                        "-i",
-                        picture.absolutePath,
-                        *extra,
-                        "-map",
-                        "0:v:0",
-                        "-map",
-                        audioMap,
-                        "-c:v",
-                        "copy",
-                        "-c:a",
-                        codec,
-                        "-movflags",
-                        "+faststart",
-                        "-f",
-                        "mp4",
-                        output.absolutePath,
-                    ),
-                )
-            // Track the specific native session, never cancel other conversions.
-            control.track(session) { session.cancel() }
-            try {
-                control.checkRunning()
-                com.arthenica.ffmpegkit.FFmpegKitConfig.ffmpegExecute(session)
-                control.checkRunning()
-                return com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode) &&
-                    output.length() > 0
-            } finally {
-                control.forget(session)
-            }
-        }
-        val copied = mux("copy")
-        currentCoroutineContext().ensureActive()
-        control.checkRunning()
-        check(copied || mux("aac")) {
-            "Cannot combine these tracks into MP4. Try another quality."
-        }
-        control.checkRunning()
-        return output
+    private val source by lazy {
+        StreamSource(applicationContext.cacheDir, store, id, workerParamsId.toString(), control)
     }
 
     private fun foreground(title: String): ForegroundInfo {
@@ -338,7 +125,7 @@ class StreamWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                                 ?: error("Link expired. Reopen source page.")
                         }
                     check(validatedUrl(link) != null) { "Original link unavailable" }
-                    val c = connection(link, offset, key)
+                    val c = source.connection(link, offset, key)
                     try {
                         val tag = c.transferValidator()
                         val total = c.transferLength(offset, record.optLong("total", -1), key, tag)
@@ -441,7 +228,7 @@ class StreamWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                         PlayerFiles.pending.remove(id)
                         return@withContext Result.success()
                     } finally {
-                        disconnect(c)
+                        source.disconnect(c)
                     }
                 }
                 if (record.optBoolean("player")) {
@@ -463,7 +250,7 @@ class StreamWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                         require(audio != null) { "Missing audio track" }
                         ClearPlaylist(listOf(MediaPart(record.getString("url"))), null)
                     } else {
-                        var raw = manifest(record.getString("url"))
+                        var raw = source.manifest(record.getString("url"))
                         val body = raw.first.removePrefix("\uFEFF").trimStart()
                         if (body.startsWith("<")) {
                             val selection = record.optString("dashKey").takeIf { it.isNotBlank() }
@@ -486,7 +273,7 @@ class StreamWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                                 }
                                 val variant = selected ?: return@withContext Result.success()
                                 audio = variant.audioUrl ?: audio
-                                raw = manifest(checkNotNull(variant.url))
+                                raw = source.manifest(checkNotNull(variant.url))
                             } else if (record.has("hlsKey")) {
                                 throw RestartRequired("Master playlist changed. Choose Restart.")
                             }
@@ -500,10 +287,10 @@ class StreamWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                         else if (directPair)
                             ClearPlaylist(listOf(MediaPart(requireNotNull(audioUrl))), null)
                         else {
-                            val (body, base) = manifest(requireNotNull(audioUrl))
+                            val (body, base) = source.manifest(requireNotNull(audioUrl))
                             parseClearVodHls(body.removePrefix("\uFEFF"), base)
                         }
-                    val joined = muxMp4(folder, playlist, sound, directPair || dash != null)
+                    val joined = source.muxMp4(folder, playlist, sound, directPair || dash != null)
                     currentCoroutineContext().ensureActive()
                     control.checkRunning()
                     val filename =
@@ -588,7 +375,7 @@ class StreamWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     currentCoroutineContext().ensureActive()
                     val batch =
                         orderedBatch(links.subList(index, minOf(index + 3, links.size))) { link ->
-                            fetchSegment(link, folder, playlist.init == null)
+                            source.fetchSegment(link, folder, playlist.init == null)
                         }
                     checkNotNull(resolver.openOutputStream(dest, if (index == 0) "wt" else "wa"))
                         .use { out ->
