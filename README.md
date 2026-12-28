@@ -1,14 +1,8 @@
 # Velox • Android, iOS and Windows
 
-## [Velox 1.00.0](https://github.com/saifalisew1508/Velox/releases/tag/v1.00.0)
+## Velox downloads
 
-| Platform | Download | Installation |
-| --- | --- | --- |
-| Android | [Android packages](https://github.com/saifalisew1508/Velox/releases/tag/v1.00.0#assets) | APKs require permanent release signing. An AAB is a distribution bundle and cannot be installed directly on a phone. |
-| iOS | [Unsigned IPA](https://github.com/saifalisew1508/Velox/releases/download/v1.00.0/Velox-1.00.0-ios-unsigned.ipa) | Requires signing and provisioning for your device. |
-| Windows x64 | [Installer](https://github.com/saifalisew1508/Velox/releases/download/v1.00.0/Velox-1.00.0-windows-x64-setup.exe) · [Portable ZIP](https://github.com/saifalisew1508/Velox/releases/download/v1.00.0/Velox-1.00.0-windows-x64.zip) | Run the installer or extract the portable folder and open Velox.exe. |
-
-[What's new in 1.00.0](releases/1.00.0.md) · [Android and Windows checksums](https://github.com/saifalisew1508/Velox/releases/download/v1.00.0/SHA256SUMS.txt) · [iOS checksums](https://github.com/saifalisew1508/Velox/releases/download/v1.00.0/SHA256SUMS-ios.txt)
+[1.10.0 development notes](releases/1.10.0.md) · Only published packages appear under Releases. Android AAB files are distribution bundles. Installable APKs require compatible signing. Unsigned iOS packages require signing and provisioning.
 
 [**Download latest Velox release**](https://github.com/saifalisew1508/Velox/releases/latest)
 
@@ -35,6 +29,14 @@ Android stores the IKEv2 profile and credentials. Velox stores the server hostna
 ### DNS settings
 
 Choose **Configure Secure DNS** to set GeckoView DNS over HTTPS. Max uses the selected resolver without system fallback except for excluded domains. Increased permits fallback. Default lets GeckoView choose. Off uses Android DNS. Testing sends an example.com query directly to the chosen HTTPS endpoint and measures the response time. It checks that endpoint independently of how a particular page resolves. For Android Private DNS, copy a hostname and save it in Android settings. WebView and downloads use Android networking.
+
+**Test active browser DNS** looks up example.com through GeckoView using the applied settings. A cached answer or system fallback can succeed. This test does not identify which resolver answered.
+
+### Appearance and storage
+
+In Customize, adjust Background blur for panels and Liquid glass blur for their controls. For a clear lens over a frosted sheet, try 16 dp background blur and 0 dp liquid blur. Battery Saver disables glass.
+
+Regular tab previews live in memory and refresh as pages render. Choose Settings → Tabs to turn previews off. Settings → Privacy and security → Cache clears previews separately or together with cached web files and temporary media details.
 
 ## Android development notes
 
