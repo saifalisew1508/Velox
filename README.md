@@ -1,4 +1,14 @@
-# Velox • Android and iOS
+# Velox • Android, iOS and Windows
+
+## [Velox 1.00.0](https://github.com/saifalisew1508/Velox/releases/tag/v1.00.0)
+
+| Platform | Download | Installation |
+| --- | --- | --- |
+| Android | [Android packages](https://github.com/saifalisew1508/Velox/releases/tag/v1.00.0#assets) | APKs require permanent release signing. An AAB is a distribution bundle and cannot be installed directly on a phone. |
+| iOS | [Unsigned IPA](https://github.com/saifalisew1508/Velox/releases/download/v1.00.0/Velox-1.00.0-ios-unsigned.ipa) | Requires signing and provisioning for your device. |
+| Windows x64 | [Installer](https://github.com/saifalisew1508/Velox/releases/download/v1.00.0/Velox-1.00.0-windows-x64-setup.exe) · [Portable ZIP](https://github.com/saifalisew1508/Velox/releases/download/v1.00.0/Velox-1.00.0-windows-x64.zip) | Run the installer or extract the portable folder and open Velox.exe. |
+
+[What's new in 1.00.0](releases/1.00.0.md) · [Android and Windows checksums](https://github.com/saifalisew1508/Velox/releases/download/v1.00.0/SHA256SUMS.txt) · [iOS checksums](https://github.com/saifalisew1508/Velox/releases/download/v1.00.0/SHA256SUMS-ios.txt)
 
 [**Download latest Velox release**](https://github.com/saifalisew1508/Velox/releases/latest)
 
