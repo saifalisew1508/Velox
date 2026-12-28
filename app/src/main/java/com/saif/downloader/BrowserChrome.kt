@@ -238,40 +238,52 @@ internal fun BrowserChrome(
                                 }
                             else Icon(Icons.Default.Search, null, Modifier.size(17.dp))
                         }
-                        DropdownMenu(expanded, { expanded = false }) {
-                            Text("This time search in", Modifier.padding(16.dp))
-                            (searchEngines.keys.filter {
-                                    it == settings.defaultEngine(tab.privateMode) ||
-                                        settings.flag("show_" + it, true)
-                                } + listOf("Bookmarks", "Tabs", "History", "Search settings"))
-                                .forEach { name ->
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            if (name in searchEngines)
-                                                ProviderIcon(name, searchEngines[name])
-                                            else
-                                                Icon(
-                                                    when (name) {
-                                                        "Bookmarks" -> Icons.Default.Star
-                                                        "History" -> Icons.Default.DateRange
-                                                        "Tabs" -> Icons.Default.List
-                                                        else -> Icons.Default.Settings
-                                                    },
-                                                    null,
-                                                )
-                                        },
-                                        text = { Text(name) },
-                                        onClick = {
-                                            expanded = false
-                                            if (name in searchEngines) {
-                                                engine = name
-                                                if (address == tab.url) field = TextFieldValue("")
-                                                requester.requestFocus()
-                                                keyboard?.show()
-                                            } else open(name)
-                                        },
-                                    )
+                        DropdownMenu(
+                            expanded, { expanded = false },
+                            modifier = Modifier.width(248.dp),
+                            containerColor = Color.Transparent,
+                            shadowElevation = 0.dp,
+                            shape = RoundedCornerShape(28.dp),
+                        ) {
+                            FrostPanel(Modifier.fillMaxWidth(), 28) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Text("This time search in", Modifier.padding(16.dp))
+                                    (searchEngines.keys.filter {
+                                            it == settings.defaultEngine(tab.privateMode) ||
+                                                settings.flag("show_" + it, true)
+                                        } + listOf("Bookmarks", "Tabs", "History", "Search settings"))
+                                        .forEach { name ->
+                                            DropdownMenuItem(
+                                                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                                                    .glassMotion().lens(26, if (name == engine) colors.primaryContainer else colors.surface),
+                                                leadingIcon = {
+                                                    if (name in searchEngines)
+                                                        ProviderIcon(name, searchEngines[name])
+                                                    else
+                                                        Icon(
+                                                            when (name) {
+                                                                "Bookmarks" -> Icons.Default.Star
+                                                                "History" -> Icons.Default.DateRange
+                                                                "Tabs" -> Icons.Default.List
+                                                                else -> Icons.Default.Settings
+                                                            },
+                                                            null,
+                                                        )
+                                                },
+                                                text = { Text(name) },
+                                                onClick = {
+                                                    expanded = false
+                                                    if (name in searchEngines) {
+                                                        engine = name
+                                                        if (address == tab.url) field = TextFieldValue("")
+                                                        requester.requestFocus()
+                                                        keyboard?.show()
+                                                    } else open(name)
+                                                },
+                                            )
+                                        }
                                 }
+                            }
                         }
                     }
                     BasicTextField(
@@ -448,8 +460,8 @@ internal fun BrowserChrome(
     @Composable
     fun results() {
         if (editing && dialog.isEmpty())
-            Box(
-                Modifier.fillMaxSize().background(colors.background).clickable {
+            FrostPanel(
+                Modifier.fillMaxSize().clickable {
                     focus.clearFocus()
                 },
             ) {

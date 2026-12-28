@@ -221,7 +221,11 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                     }
                     Slider(value=optics.transparency,onValueChange={optics.transparency=it.toInt().toFloat()},
                         valueRange=0f..100f,onValueChangeFinished={settings.choose("glassTransparency",optics.transparency.toInt().toString())})
-                    Text("Blur · "+optics.blur.toInt()+" dp")
+                    Text("Background blur · "+optics.backgroundBlur.toInt()+" dp")
+                    Slider(value=optics.backgroundBlur,onValueChange={optics.backgroundBlur=it.toInt().toFloat()},
+                        valueRange=0f..32f,steps=31,enabled=api>=31,
+                        onValueChangeFinished={settings.choose("backgroundBlur",optics.backgroundBlur.toInt().toString())})
+                    Text("Liquid glass blur · "+optics.blur.toInt()+" dp")
                     Slider(value=optics.blur,onValueChange={optics.blur=it.toInt().toFloat()},valueRange=0f..24f,steps=23,
                         enabled=api>=31,onValueChangeFinished={settings.choose("glassBlur",optics.blur.toInt().toString())})
                     Text("Refraction · "+optics.refraction.toInt()+"%")
@@ -241,6 +245,7 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                         onValueChangeFinished={settings.choose("glassShine",optics.shine.toInt().toString())})
                     if(api<33)Text("Blur requires Android 12. Refraction requires Android 13.",style=MaterialTheme.typography.bodySmall)
                     TextButton(onClick={
+                        optics.backgroundBlur=16f;settings.choose("backgroundBlur","16")
                         optics.dispersion=55f;settings.choose("glassDispersion","55")
                         optics.shine=82f;optics.edge=5f;optics.transparency=100f
                         settings.choose("glassTransparency","100");settings.choose("glassEdge","5");settings.choose("glassShine","82")

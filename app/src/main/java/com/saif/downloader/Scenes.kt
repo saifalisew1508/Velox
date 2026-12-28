@@ -57,12 +57,12 @@ internal val LocalPlane=compositionLocalOf<androidx.compose.ui.graphics.layer.Gr
                 else drawLayer(layer)
             }
             drawContent()
-        },content=content)
+        }){ CompositionLocalProvider(LocalWallpaperFrame provides picture){ content() } }
         }
     }
 }
 
-private fun DrawScope.paintScene(name:String,t:Float,dark:Boolean){
+internal fun DrawScope.paintScene(name:String,t:Float,dark:Boolean){
     val w=size.width;val h=size.height
     if(w<=0||h<=0)return
     val a=sin(t);val b=cos(t)

@@ -33,6 +33,7 @@ internal class Optics(settings:AppSettings){
     var edge by mutableFloatStateOf(settings.choice("glassEdge","5").toFloatOrNull()?.coerceIn(0f,35f)?:5f)
     var shine by mutableFloatStateOf(settings.choice("glassShine","82").toFloatOrNull()?.coerceIn(0f,100f)?:82f)
     var depth by mutableFloatStateOf(settings.choice("glassDepth","78").toFloatOrNull()?.coerceIn(0f,100f)?:78f)
+    var backgroundBlur by mutableFloatStateOf(settings.choice("backgroundBlur","16").toFloatOrNull()?.coerceIn(0f,32f)?:16f)
     var blur by mutableFloatStateOf(settings.choice("glassBlur","0").toFloatOrNull()?.coerceIn(0f,24f)?:0f)
     var refraction by mutableFloatStateOf(settings.choice("glassBend","85").toFloatOrNull()?.coerceIn(0f,100f)?:85f)
 }
@@ -75,7 +76,9 @@ fun GlassScene(dark:Boolean,settings:AppSettings,active:Boolean,content:@Composa
 internal fun Modifier.lens(radius:Int=24,tint:Color=MaterialTheme.colorScheme.surface,opacity:Float=.74f,elevation:Int=3,crystal:Boolean=false):Modifier{
     val shape=RoundedCornerShape(radius.dp)
     if(!LocalGlass.current)return clip(shape).background(tint)
+    val panelOrigin=LocalPanelOrigin.current
     val fill=glassFill(LocalOptics.current.transparency,opacity)
+        .coerceAtLeast(if(panelOrigin!=null) .25f else 0f)
     val dark=tint.luminance()<.38f
     val edgeDp=LocalOptics.current.edge/10f
     val luster=LocalOptics.current.shine/100f
@@ -128,7 +131,7 @@ internal fun Modifier.lens(radius:Int=24,tint:Color=MaterialTheme.colorScheme.su
                             val shift=image.origin-location+margin
                             translate(shift.x,shift.y){drawImage(image.bitmap,dstSize=image.bounds)}
                         }else if(plane!=null){
-                            val shift=scene.origin-location+margin
+                            val shift=(panelOrigin?.value?:scene.origin)-location+margin
                             translate(shift.x,shift.y){drawLayer(plane)}
                         }
                     }
@@ -166,9 +169,11 @@ fun GlassPanel(modifier:Modifier=Modifier,radius:Int=20,content:@Composable BoxS
 // Record only Compose content, never read website pixels or capture the display.
 @Composable
 internal fun GlassHeaderScreen(modifier: Modifier, header:@Composable ()->Unit,body:@Composable ColumnScope.(Modifier)->Unit){
-    Column(modifier.fillMaxSize()){
+    FrostPanel(modifier.fillMaxSize()){
+      Column(Modifier.fillMaxSize()){
         Box(if(LocalGlass.current)Modifier.padding(8.dp).lens(28) else Modifier.fillMaxWidth()){header()}
         body(Modifier)
+      }
     }
 }
 

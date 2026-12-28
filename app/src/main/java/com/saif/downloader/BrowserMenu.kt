@@ -134,14 +134,10 @@ internal fun BrowserMenu(
     ModalBottomSheet(
         onDismissRequest = { if (!leaving) dispatch("") },
         sheetState = sheet,
-        containerColor = colors.background,
+        containerColor = Color.Transparent,
+        dragHandle = null,
     ) {
-        // A modal lives in a separate window. Keep its glass edges and tint local to
-        // that window, without tracking the wallpaper position during drag or scroll.
-        CompositionLocalProvider(
-            LocalPlane provides null,
-            LocalMotion provides motion.copy(liveGlass = false),
-        ) {
+        FrostPanel(Modifier.fillMaxWidth()) {
             Column(
                 Modifier.fillMaxWidth()
                     .pointerInput(leaving) {
@@ -154,6 +150,8 @@ internal fun BrowserMenu(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Box(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp)
+                    .size(34.dp, 4.dp).background(colors.onSurface.copy(alpha = .58f), CircleShape))
                 if (showDefault)
                     Row(
                         Modifier.fillMaxWidth()

@@ -111,7 +111,7 @@ private fun RowScope.Capsule(
         Box(
             Modifier.fillMaxWidth().height(56.dp).lens(28, base)
                 .background(Brush.verticalGradient(listOf(
-                    base.copy(alpha = .82f), base.copy(alpha = .66f), base.copy(alpha = .86f)
+                    base.copy(alpha = .46f), base.copy(alpha = .22f), base.copy(alpha = .42f)
                 )))
                 .border(1.dp, if (active) accent.copy(alpha = .68f) else colors.outline.copy(alpha = .32f), CircleShape),
             contentAlignment = Alignment.Center
