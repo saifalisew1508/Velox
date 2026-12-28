@@ -85,7 +85,7 @@ internal fun takeTabPreview(view: GeckoView, tab: GeckoTab, browser: GeckoBrowse
 }
 
 internal fun GeckoBrowser.clearPreviews() {
-    tabs.forEach {
+    cachedTabs().forEach {
         it.snapshotSerial++
         it.previewImage = null
     }

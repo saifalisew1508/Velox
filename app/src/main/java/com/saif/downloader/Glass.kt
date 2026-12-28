@@ -82,7 +82,10 @@ internal fun Modifier.lens(radius:Int=24,tint:Color=MaterialTheme.colorScheme.su
     val dark=tint.luminance()<.38f
     val edgeDp=LocalOptics.current.edge/10f
     val luster=LocalOptics.current.shine/100f
-    val live = LocalMotion.current.liveGlass && !crystal
+    val panelBlur = panelOrigin != null && Build.VERSION.SDK_INT in 31..32 &&
+        LocalOptics.current.blur > 0f &&
+        !LocalContext.current.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice
+    val live = (LocalMotion.current.liveGlass || panelBlur) && !crystal
     val image = if (live) LocalBackdrop.current else null
     val plane = if (live) LocalPlane.current else null
     val scene=LocalScene.current

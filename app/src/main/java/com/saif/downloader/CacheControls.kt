@@ -11,7 +11,7 @@ import org.mozilla.geckoview.StorageController
 @Composable
 internal fun CacheControls(browser: GeckoBrowser) {
     val context = LocalContext.current
-    val images = browser.tabs.mapNotNull { it.previewImage }
+    val images = browser.cachedTabs().mapNotNull { it.previewImage }
     val size = android.text.format.Formatter.formatShortFileSize(context,
         images.sumOf { it.allocationByteCount.toLong() })
     var clearing by remember { mutableStateOf(false) }
@@ -29,7 +29,7 @@ internal fun CacheControls(browser: GeckoBrowser) {
             clearing = true
             message = ""
             browser.clearPreviews()
-            browser.tabs.forEach { it.cache.clear() }
+            browser.cachedTabs().forEach { it.cache.clear() }
             browser.runtime.storageController.clearData(StorageController.ClearFlags.ALL_CACHES)
                 .accept({
                     clearing = false

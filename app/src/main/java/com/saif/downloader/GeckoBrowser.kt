@@ -511,6 +511,8 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
     }
 
     private var pending: GeckoTab? = null
+
+    internal fun cachedTabs(): List<GeckoTab> = tabs.toList() + listOfNotNull(pending)
     private var oldIndex = 0
     private var replacement: GeckoTab? = null
     var undoKey by mutableStateOf<String?>(null)
