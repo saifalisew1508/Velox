@@ -2,7 +2,15 @@
 
 ## Velox downloads
 
-[1.10.0 development notes](releases/1.10.0.md) · Only published packages appear under Releases. Android AAB files are distribution bundles. Installable APKs require compatible signing. Unsigned iOS packages require signing and provisioning.
+[Release notes](releases/1.10.0.md) · [Velox 1.10.0 on GitHub](https://github.com/saifalisew1508/Velox/releases/tag/v1.10.0)
+
+| Platform | Velox 1.10.0 | Installation |
+| --- | --- | --- |
+| Android | [Android packages](https://github.com/saifalisew1508/Velox/releases/tag/v1.10.0#assets) | APKs require release signing. An AAB cannot be installed directly. |
+| iOS | [Unsigned IPA](https://github.com/saifalisew1508/Velox/releases/download/v1.10.0/Velox-1.10.0-ios-unsigned.ipa) | Requires signing and provisioning. |
+| Windows x64 | [Installer](https://github.com/saifalisew1508/Velox/releases/download/v1.10.0/Velox-1.10.0-windows-x64-setup.exe) · [Portable ZIP](https://github.com/saifalisew1508/Velox/releases/download/v1.10.0/Velox-1.10.0-windows-x64.zip) | Run the installer or extract the ZIP and open Velox.exe. |
+
+Links become available as GitHub publishes each package. iOS uploads separately after Android and Windows.
 
 [**Download latest Velox release**](https://github.com/saifalisew1508/Velox/releases/latest)
 
