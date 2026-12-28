@@ -17,10 +17,6 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.mozilla.geckoview.GeckoView
 
 @Composable
 internal fun TabGrid(
@@ -220,6 +216,12 @@ internal fun TabGrid(
                         ) {
                             Column {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    val preview = item.previewImage
+                                    if (list && previews && !item.privateMode && preview != null)
+                                        Image(preview.asImageBitmap(), "Page preview",
+                                            Modifier.padding(start = 8.dp).size(64.dp, 52.dp)
+                                                .clip(RoundedCornerShape(12.dp)),
+                                            contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                                     val domain = Uri.parse(item.url).host.orEmpty().removePrefix("www.")
                                     Column(
                                         Modifier.weight(1f)
@@ -259,11 +261,12 @@ internal fun TabGrid(
                                     Box(
                                         Modifier.fillMaxWidth()
                                             .aspectRatio(1.06f)
+                                            .padding(4.dp).clip(RoundedCornerShape(16.dp))
                                             .background(colors.background),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         val image = item.previewImage
-                                        if (image != null && previews && !privateMode)
+                                        if (image != null && previews && !item.privateMode)
                                             Image(
                                                 image.asImageBitmap(),
                                                 "Page preview",
@@ -330,84 +333,5 @@ internal fun TabGrid(
                 }
             }
         }
-    }
-}
-
-internal fun takeTabPreview(
-    view: GeckoView,
-    tab: GeckoTab,
-    browser: GeckoBrowser,
-) {
-    if (
-        tab.privateMode ||
-            tab.url.isBlank() ||
-            view.session !== tab.session ||
-            !view.isAttachedToWindow ||
-            view.width < 2
-    ) {
-        return
-    }
-    val url = tab.url
-    val generation = tab.generation
-    val serial = ++tab.snapshotSerial
-    runCatching {
-        view
-            .capturePixels()
-            .accept(
-                { frame ->
-                    if (frame == null || frame.width < 2 || frame.height < 2) {
-                        return@accept
-                    }
-                    browser.fileScope.launch {
-                        val thumb = runCatching {
-                            val source =
-                                if (
-                                    android.os.Build.VERSION.SDK_INT >= 26 &&
-                                        frame.config == android.graphics.Bitmap.Config.HARDWARE
-                                )
-                                    frame.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
-                                        ?: return@runCatching null
-                                else frame
-                            val h = minOf(source.height, source.width)
-                            val result =
-                                android.graphics.Bitmap.createBitmap(
-                                    320,
-                                    (320L * h / source.width).toInt().coerceAtLeast(1),
-                                    android.graphics.Bitmap.Config.ARGB_8888,
-                                )
-                            android.graphics
-                                .Canvas(result)
-                                .drawBitmap(
-                                    source,
-                                    android.graphics.Rect(0, 0, source.width, h),
-                                    android.graphics.Rect(0, 0, result.width, result.height),
-                                    android.graphics.Paint(
-                                        android.graphics.Paint.FILTER_BITMAP_FLAG,
-                                    ),
-                                )
-                            val first = result.getPixel(0, 0)
-                            result.takeIf {
-                                (0 until result.height step 6).any { y ->
-                                    (0 until result.width step 6).any { x ->
-                                        result.getPixel(x, y) != first
-                                    }
-                                }
-                            }
-                        }
-                            .getOrNull()
-                        withContext(Dispatchers.Main) {
-                            if (
-                                thumb != null &&
-                                    tab in browser.tabs &&
-                                    tab.url == url &&
-                                    generation == tab.generation &&
-                                    serial == tab.snapshotSerial
-                            )
-                                tab.previewImage = thumb
-                        }
-                    }
-                },
-                { /* Keep the placeholder if Gecko cannot capture a frame. */ },
-            )
     }
 }

@@ -140,7 +140,15 @@ internal class PageProbeCache {
             width=source.width?:cached.width,height=source.height?:cached.height,playback=source.playback)
     }
     fun put(source:MediaLinkResult,result:MediaLinkResult){
-        entries[key(source)]=result; savedAt[key(source)]=System.nanoTime()
+        val id = key(source)
+        entries.remove(id)
+        entries[id] = result
+        savedAt[id] = System.nanoTime()
+        if (entries.size > 96) {
+            val oldest = entries.keys.first()
+            entries.remove(oldest)
+            savedAt.remove(oldest)
+        }
 
     }
     fun clear(){entries.clear();savedAt.clear()}

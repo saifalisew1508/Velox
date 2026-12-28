@@ -85,8 +85,9 @@ internal fun BrowserChrome(
         if (!allowPreview) return@LaunchedEffect
         kotlinx.coroutines.delay(260)
         view?.let { takeTabPreview(it, tab, browser) }
-        if (tab.previewImage == null) {
-            kotlinx.coroutines.delay(850)
+        for (wait in listOf(850L, 1800L)) {
+            kotlinx.coroutines.delay(wait)
+            if (tab.previewImage != null) break
             view?.let { takeTabPreview(it, tab, browser) }
         }
     }
@@ -94,7 +95,7 @@ internal fun BrowserChrome(
         if (dialog == "Tabs") {
             focus.clearFocus(force = true)
             editing = false
-            if (allowPreview && tab.previewImage == null)
+            if (allowPreview)
                 view?.let { takeTabPreview(it, tab, browser) }
         }
     }
@@ -540,7 +541,7 @@ internal fun BrowserChrome(
                 Box(Modifier.fillMaxSize()) {
                     StartPage(browser, settings, dialog == "Add shortcut", open)
                 }
-            else {
+            else key(tab.previewKey) {
                 BrowserViewport(
                     browser,
                     settings,

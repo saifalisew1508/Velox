@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.sp
 private val groups=linkedMapOf(
     "General" to listOf("Search","Tabs","Homepage","Customize","Passwords and Autofill","Accessibility","Language","Translations","Page summaries","AI controls","Set as default browser"),
     "Privacy and security" to listOf("Private browsing","HTTPS-Only Mode","DNS over HTTPS","Network","Ad blocking",
-        "Enhanced Tracking Protection","Site settings","Delete browsing data","Delete browsing data on quit","Notifications","Data collection"),
+        "Enhanced Tracking Protection","Site settings","Cache","Delete browsing data","Delete browsing data on quit","Notifications","Data collection"),
     "Advanced" to listOf("Extensions","Open links in apps","Download Settings","Backup and restore","Browser engine","Browser Labs","Remote updates","Remote debugging via USB","Local Network Access / Nearby Devices"),
     "About" to listOf("Feedback","About Velox")
 )
@@ -100,6 +100,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
         "Translations"->"Language and translation tools"
         "Page summaries"->"On-device highlights and gestures"
         "Feedback"->"Report a problem on GitHub"
+        "Cache"->"Website files, tab previews and temporary media details"
         "Backup and restore"->"Export or merge bookmarks and shortcuts"
         "About Velox"->"Version, updates and licenses"
         "Search"->settings.defaultEngine()
@@ -200,6 +201,10 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                 Box(Modifier.weight(1f).then(if(section=="Download Settings"||section=="Ad blocking")Modifier else inset)){legacy(section)}
             }else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).then(inset)){
                 when(section){
+                    "Cache"->{
+                        CacheControls(browser)
+                        toggle("Clear website cache on quit","quitCache",true)
+                    }
                     "Backup and restore"->BackupScreen(settings,browser)
                     "Remote updates"->{
                         toggle("Check GitHub for Velox updates","checkUpdates",true)
@@ -338,7 +343,10 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         Text("Close inactive tabs when restoring",Modifier.padding(16.dp))
                         options("expire",listOf("Manually","After one day","After one week","After one month"))
                         toggle("Restore tabs on startup","restore_tabs",true){settings.restoreTabs=it;browser.persist()}
-                        toggle("Show tab previews","previews",true)
+                        toggle("Show tab previews","previews",true){
+                            settings.setFlag("previews",it)
+                            if(!it)browser.clearPreviews()
+                        }
                         toggle("Privacy report in tab manager","tabReport",true)
                     }
                     "AI controls"->{

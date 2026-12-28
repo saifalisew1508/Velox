@@ -45,6 +45,7 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
     internal val addons = ExtensionActions(this)
     var manageId by mutableStateOf("")
     val tabs = mutableStateListOf<GeckoTab>()
+    internal val previewsEnabled get() = settings.flag("previews", true)
     val closedTabs = mutableStateListOf<String>()
     var selected by mutableIntStateOf(0)
     val current
