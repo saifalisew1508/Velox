@@ -45,7 +45,7 @@ class AppSettings(context: Context) {
         val edit=prefs.edit().putString("dnsLevel",level)
             .putString("gecko_dns",endpoint)
             .putString("dnsExceptions",exceptions.distinct().joinToString("\n"))
-        if(endpoint.isNotBlank())edit.putString("lastResolver",endpoint)
+        if(endpoint.isNotBlank())edit.putString("lastResolver",endpoint).putString("lastDnsMode",level)
         edit.apply()
     }
     var restoreTabs:Boolean

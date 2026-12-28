@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ResolverTest {
+    @Test fun customDnsHostAndPath() {
+        assertEquals("https://dns.google/dns-query", resolverUrl(" DNS.Google "))
+        assertEquals("https://dns.nextdns.io/abcd", resolverUrl("https://dns.nextdns.io/abcd{?dns}"))
+        for (bad in listOf("dns.google/path", "a@dns.google", "dns.google#id", "dns..test", "http://dns.google"))
+            assertTrue(runCatching { resolverUrl(bad) }.isFailure)
+    }
     @Test fun validateProviders(){
         for(url in secureResolvers.values)assertEquals(url,resolverUrl(url+"{?dns}"))
         for(url in listOf("http://dns.google","https://u@host/","https://bad port/","https://host:99999","https://host/#id",""))

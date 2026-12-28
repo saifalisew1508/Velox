@@ -32,8 +32,11 @@ internal object GeckoHost {
             return it
         }
         val builder = GeckoRuntimeSettings.Builder()
-        if (AppSettings(context).flag("siteIsolation", false)) builder.fissionEnabled(true)
-        return GeckoRuntime.create(context.applicationContext, builder.build()).also {
+        val preferences = AppSettings(context)
+        if (preferences.flag("siteIsolation", false)) builder.fissionEnabled(true)
+        val startup = builder.build()
+        startup.restoreBrowserDns(preferences)
+        return GeckoRuntime.create(context.applicationContext, startup).also {
             runtime = it
         }
     }
@@ -105,11 +108,7 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
     }
 
     init {
-        try {
-            applyDns(settings.geckoDns, settings.dnsLevel(), settings.values("dnsExceptions"))
-        } catch (_: IllegalArgumentException) {
-            // A malformed saved custom URL must not force a silent plaintext fallback.
-            applyDns("https://invalid.invalid/dns-query", "Max", emptyList())
+        if (!runtime.settings.restoreBrowserDns(settings)) {
             android.widget.Toast.makeText(
                     context,
                     "Invalid saved DNS. Choose a provider in Privacy and security.",
@@ -259,25 +258,7 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
     }
 
     fun applyDns(endpoint: String, level: String, exceptions: List<String>) {
-        require(level in setOf("Default", "Off", "Max", "Increased")) { "Unknown DNS mode" }
-        val manual = level == "Increased" || level == "Max"
-        val url = if (manual) resolverUrl(endpoint) else ""
-        require(exceptions.size <= 100 && exceptions.all(::validDnsException)) {
-            "Invalid DNS exception"
-        }
-        val mode =
-            when (level) {
-                "Default" -> GeckoRuntimeSettings.TRR_MODE_OFF
-                "Increased" -> GeckoRuntimeSettings.TRR_MODE_FIRST
-                "Max" -> GeckoRuntimeSettings.TRR_MODE_ONLY
-                else -> GeckoRuntimeSettings.TRR_MODE_DISABLED
-            }
-        runtime.settings.apply {
-            setDohAutoselectEnabled(level == "Default")
-            setTrustedRecursiveResolverExcludedDomains(exceptions)
-            setTrustedRecursiveResolverUri(url)
-            setTrustedRecursiveResolverMode(mode)
-        }
+        val url = runtime.settings.configureBrowserDns(endpoint, level, exceptions)
         settings.saveDns(level, url, exceptions)
     }
 

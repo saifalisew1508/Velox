@@ -14,7 +14,9 @@ internal val secureResolvers=linkedMapOf(
 )
 
 internal fun resolverUrl(raw:String):String{
-    val url=raw.trim().removeSuffix("{?dns}")
+    val input = raw.trim().removeSuffix("{?dns}")
+    val url = if ('.' in input && validDnsException(input.lowercase()))
+        "https://" + input.lowercase() + "/dns-query" else input
     val uri=runCatching{URI(url)}.getOrNull()
     require(uri!=null && uri.scheme=="https" && !uri.host.isNullOrBlank() &&
         uri.rawUserInfo==null && uri.fragment==null && (uri.port==-1||uri.port in 1..65535) &&

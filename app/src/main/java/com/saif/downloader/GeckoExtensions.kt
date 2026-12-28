@@ -287,8 +287,15 @@ fun GeckoDnsDialog(browser:GeckoBrowser,settings:AppSettings,onClose:()->Unit){
                 Text(if(settings.geckoEnabled)"DNS over HTTPS for GeckoView pages. Downloads and Android WebView use Android DNS." else
                     "WebView uses Android DNS. Switch to GeckoView in Browser engine to use these settings.",Modifier.padding(10.dp))
                 Row(Modifier.settingsCapsule().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text("Use secure DNS",Modifier.weight(1f))
-                    Switch(level!="Off",{level=if(it)"Default" else "Off"})
+                    Text(if(level=="Default") "Secure DNS · Automatic" else "Use secure DNS",Modifier.weight(1f))
+                    Switch(level!="Off", { enabled ->
+                        level = when {
+                            !enabled -> "Off"
+                            settings.choice("lastDnsMode", settings.dnsLevel()) == "Max" -> "Max"
+                            else -> "Increased"
+                        }
+                        error = ""
+                    })
                 }
                 if(level!="Off"){
                     listOf("Default" to "Automatic · Based on network and region. Encryption may be unavailable.",
@@ -314,7 +321,7 @@ fun GeckoDnsDialog(browser:GeckoBrowser,settings:AppSettings,onClose:()->Unit){
                             DropdownMenuItem(text={Text("Custom provider")},onClick={other=true;expanded=false;error=""})
                         }
                     }
-                    if(other)OutlinedTextField(endpoint,{endpoint=it;error=""},label={Text("HTTPS resolver URL")},singleLine=true)
+                    if(other)OutlinedTextField(endpoint,{endpoint=it;error=""},label={Text("DNS hostname or HTTPS URL")},supportingText={Text("A hostname uses https://host/dns-query. For a custom path, enter the full URL.")},singleLine=true)
                     else Text(endpoint,Modifier.padding(12.dp),style=MaterialTheme.typography.bodySmall)
                     Text("Test sends an example.com lookup directly to this provider. Apply saves the browser settings.",Modifier.padding(10.dp))
                     TextButton(enabled=!testing,onClick={
@@ -332,6 +339,7 @@ fun GeckoDnsDialog(browser:GeckoBrowser,settings:AppSettings,onClose:()->Unit){
                     }){Text(if(testing)"Testing…" else "Test provider")}
                     if(tested.isNotBlank()&&tested==endpoint)Text("Verified DNS reply · ${latency} ms")
                 }
+                if (settings.geckoEnabled) BrowserDnsCheck(browser)
                 if(level!="Off"){
                 Text("Exceptions",Modifier.padding(12.dp))
                 Text("These domains use system DNS, even in Max mode.")
