@@ -15,11 +15,29 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.time.LocalDateTime
 import kotlin.math.*
 
-internal val scenes=listOf("Eclipse","Amber","Lagoon","Summit","Dusk","Bloom","Tide","Blush","Sky","Lilac","Plain")
-internal class SceneState(settings:AppSettings){
-    var name by mutableStateOf(settings.choice("wallpaper",asset("Prism Flow.mp4")))
+private val classics=listOf("Eclipse","Amber","Lagoon","Summit","Dusk","Bloom","Tide","Blush","Sky","Lilac","Plain")
+internal val scenes = dayArt + nightArt + classics
+internal class SceneState(private val settings: AppSettings, val dark: Boolean, val wide: Boolean) {
+    private val legacy = settings.choice("wallpaper", ADAPTIVE_WALL)
+        .takeUnless { it == asset("Prism Flow.mp4") } ?: ADAPTIVE_WALL
+    var day by mutableStateOf(settings.choice("dayWallpaper", legacy))
+        private set
+    var night by mutableStateOf(settings.choice("nightWallpaper", legacy))
+        private set
+    var date by mutableLongStateOf(wallpaperDay(LocalDateTime.now()))
+    val choice get() = if (dark) night else day
+    val name get() = resolveWallpaper(choice, dark, wide, date)
+
+    fun select(value: String, forNight: Boolean = dark) {
+        if (forNight) night = value else day = value
+        settings.choose(if (forNight) "nightWallpaper" else "dayWallpaper", value)
+    }
+
     var live by mutableStateOf(settings.flag("liveWall",true))
     // Do not synchronously copy video frames while the menu is moving.
     var pauseWallpaperSampling=false
@@ -30,15 +48,28 @@ internal val LocalScene=staticCompositionLocalOf<SceneState>{error("Missing wall
 internal val LocalPlane=compositionLocalOf<androidx.compose.ui.graphics.layer.GraphicsLayer?>{null}
 
 @Composable internal fun Scene(settings:AppSettings,dark:Boolean,saving:Boolean,active:Boolean,content:@Composable BoxScope.()->Unit){
-    val state=remember(settings){SceneState(settings)}
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val state = remember(settings, dark, wide) { SceneState(settings, dark, wide) }
+    var resumed by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        resumed = true
+        onPauseOrDispose { resumed = false }
+    }
+    LaunchedEffect(state, active, resumed) {
+        if (active && resumed) while (true) {
+            val now = LocalDateTime.now()
+            state.date = wallpaperDay(now)
+            delay(60_000L - now.second * 1000L - now.nano / 1_000_000L)
+        }
+    }
     val layer=rememberGraphicsLayer()
     val name=state.name
-    val move=active&&state.live&&!saving&&name in scenes.take(7)&&LocalMotion.current.enabled
-    LaunchedEffect(move){
-        if(move)while(true){
+    val animated = name in dayArt || name in nightArt || name in classics.take(7)
+    val move = active && resumed && state.live && !saving && animated && LocalMotion.current.enabled
+    LaunchedEffect(state, move) {
+        if (move) while (true) {
             delay(50)
-            if(state.pauseWallpaperSampling)continue
-            state.phase=(state.phase+.006f)%6.2831855f
+            if (!state.pauseWallpaperSampling) state.phase = (state.phase + .009f) % 6.2831855f
         }
     }
     CompositionLocalProvider(LocalScene provides state,LocalPlane provides if(active&&name!="Plain")layer else null){
@@ -50,7 +81,7 @@ internal val LocalPlane=compositionLocalOf<androidx.compose.ui.graphics.layer.Gr
                 val t=state.phase
                 val bitmap=picture.value
                 layer.record{
-                    if(bitmap==null)paintScene(if(name in scenes)name else "Tide",t,dark)
+                    if(bitmap==null)paintScene(if(name in scenes)name else resolveWallpaper(ADAPTIVE_WALL, dark, wide, state.date),t,dark)
                     else wallFrame(bitmap,dark)
                 }
                 if(bitmap!=null&&play&&isMovie(name))wallShade(dark)
@@ -65,6 +96,7 @@ internal val LocalPlane=compositionLocalOf<androidx.compose.ui.graphics.layer.Gr
 internal fun DrawScope.paintScene(name:String,t:Float,dark:Boolean){
     val w=size.width;val h=size.height
     if(w<=0||h<=0)return
+    if (name in dayArt || name in nightArt) return liveArt(name, t)
     val a=sin(t);val b=cos(t)
     val palette=when(name){
         "Amber"->listOf(0xff181229,0xffd25143,0xffffbf65)
@@ -119,24 +151,47 @@ internal fun DrawScope.paintScene(name:String,t:Float,dark:Boolean){
             orb(.6f-.14f*b,.78f+.06f*a,w*.63f,palette[1])
         }
     }
-    drawRect(if(dark)Color(0x66060a1c)else Color(0x99f6f7ff))
+    wallShade(dark)
 }
 
 @Composable internal fun WallpaperPicker(settings:AppSettings){
     val state=LocalScene.current
-    val dark=MaterialTheme.colorScheme.background.luminance()<.45f
+    val dark = state.dark
     Row(Modifier.fillMaxWidth().glassRow().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
         Text("Live wallpapers",Modifier.weight(1f))
         Switch(state.live,{state.live=it;settings.setFlag("liveWall",it)})
     }
+    val mode = if (dark) "Night" else "Day"
+    Text("$mode wallpaper", style = MaterialTheme.typography.titleMedium)
+    Text("Changes apply to $mode only. Switch themes to edit the other collection.",
+        style = MaterialTheme.typography.bodySmall)
+    listOf(ADAPTIVE_WALL, DAILY_WALL).forEach { option ->
+        val label = if (option == DAILY_WALL) "Daily at 7 AM" else "Adaptive"
+        val current = resolveWallpaper(option, dark, state.wide, state.date)
+        Row(Modifier.fillMaxWidth().clickable { state.select(option) }.padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(state.choice == option, null)
+            Text("$label · $current", Modifier.padding(start = 10.dp))
+        }
+    }
+    WallpaperGrid(if (dark) nightArt else dayArt, state)
     MediaChoices(settings)
-    scenes.chunked(3).forEach{names->
+    var expanded by remember { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(if (expanded) "Hide classic wallpapers" else "Classic wallpapers")
+    }
+    if (expanded) WallpaperGrid(classics, state)
+}
+
+@Composable private fun WallpaperGrid(options: List<String>, state: SceneState) {
+    val dark = state.dark
+    options.chunked(3).forEach{names->
         Row(Modifier.fillMaxWidth().padding(6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
             names.forEach{name->
                 val shape=RoundedCornerShape(18.dp)
                 Box(Modifier.weight(1f).aspectRatio(.66f).clip(shape).drawBehind{paintScene(name,0f,dark)}
                     .border(if(name==state.name)3.dp else 0.dp,if(name==state.name)MaterialTheme.colorScheme.primary else Color.Transparent,shape)
-                    .clickable{state.name=name;settings.choose("wallpaper",name)},contentAlignment=Alignment.BottomCenter){
+                    .clickable{state.select(name)},contentAlignment=Alignment.BottomCenter){
                     Text(name,Modifier.fillMaxWidth().background(Color.Black.copy(alpha=.55f)).padding(8.dp),color=Color.White,style=MaterialTheme.typography.labelMedium)
                 }
             }

@@ -34,10 +34,18 @@ private fun extension(name:String)=name.substringAfterLast('.',"").lowercase()
 @Composable internal fun MediaChoices(settings:AppSettings){
     val state=LocalScene.current
     val context=LocalContext.current
-    var custom by remember{mutableStateOf(settings.choice("personalWall",""))}
+    fun personalKey(night: Boolean) = if (night) "personalNight" else "personalDay"
+    fun stored(night: Boolean) = settings.choice(personalKey(night), settings.choice("personalWall", ""))
+        .takeUnless { it == "none" }.orEmpty()
+    val slot = personalKey(state.dark)
+    var custom by remember(slot) { mutableStateOf(stored(state.dark)) }
+    fun discardIfUnused(path: String) {
+        if (path.isNotBlank() && stored(!state.dark) != path &&
+            state.day != path && state.night != path) removeCopy(context, path)
+    }
     var importing by remember{mutableStateOf(false)}
     val scope=rememberCoroutineScope()
-    fun select(key:String){state.name=key;settings.choose("wallpaper",key)}
+    fun select(key:String){state.select(key)}
     val pick=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null && uri.scheme=="content")scope.launch{
             importing=true
@@ -76,12 +84,17 @@ private fun extension(name:String)=name.substringAfterLast('.',"").lowercase()
                 }
                 val previous=custom
                 custom=path
-                settings.choose("personalWall",path)
+                settings.choose(slot,path)
                 select(path)
-                removeCopy(context,previous)
-            }catch(e:CancellationException){throw e}
-            catch(_:Exception){android.widget.Toast.makeText(context,"Choose a readable photo or video under 256 MB", android.widget.Toast.LENGTH_LONG).show()}
-            finally{importing=false}
+                discardIfUnused(previous)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (error: Exception) {
+                android.widget.Toast.makeText(context, "Choose a readable photo or video under 256 MB",
+                    android.widget.Toast.LENGTH_LONG).show()
+            } finally {
+                importing = false
+            }
         }
     }
     Button(enabled=!importing,onClick={pick.launch(arrayOf("image/*","video/*"))}){
@@ -90,15 +103,17 @@ private fun extension(name:String)=name.substringAfterLast('.',"").lowercase()
     if(custom.isNotEmpty())Row{
         TextButton(onClick={select(custom)}){Text(if(state.name==custom)"✓ My background" else "My background")}
         TextButton(enabled=!importing,onClick={
-            if(state.name==custom)select("Tide")
-            removeCopy(context,custom);custom="";settings.choose("personalWall","")
+            if (state.name == custom) select(ADAPTIVE_WALL)
+            settings.choose(slot, "none")
+            discardIfUnused(custom)
+            custom = ""
         }){Text("Remove")}
     }
     val bundled=remember{context.assets.list("").orEmpty().filter{extension(it) in movies+pictures}.sorted()}
     bundled.forEach{name->
         TextButton(onClick={select(asset(name))}){Text((if(state.name==asset(name))"✓ " else "")+name)}
     }
-    Text("Photos and videos fill the screen. Videos loop silently. A new import replaces your local copy.",style=MaterialTheme.typography.bodySmall)
+    Text("Photos and videos fill the screen. Videos loop silently. Each theme keeps one local import.",style=MaterialTheme.typography.bodySmall)
 }
 
 private fun removeCopy(context:Context,raw:String){
@@ -115,7 +130,7 @@ internal fun DrawScope.wallFrame(frame:ImageBitmap,dark:Boolean){
     wallShade(dark)
 }
 internal fun DrawScope.wallShade(dark:Boolean){
-    drawRect(if(dark)Color(0x42041120) else Color(0x62f5f8ff))
+    if (dark) drawRect(Color(0x30041120))
 }
 
 @Composable internal fun wallpaperFrame(name:String,play:Boolean,enabled:Boolean):State<ImageBitmap?>{
