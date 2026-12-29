@@ -33,7 +33,7 @@ internal class Optics(settings:AppSettings){
     var edge by mutableFloatStateOf(settings.choice("glassEdge","5").toFloatOrNull()?.coerceIn(0f,35f)?:5f)
     var shine by mutableFloatStateOf(settings.choice("glassShine","82").toFloatOrNull()?.coerceIn(0f,100f)?:82f)
     var depth by mutableFloatStateOf(settings.choice("glassDepth","78").toFloatOrNull()?.coerceIn(0f,100f)?:78f)
-    var backgroundBlur by mutableFloatStateOf(settings.choice("backgroundBlur","16").toFloatOrNull()?.coerceIn(0f,32f)?:16f)
+    var backgroundBlur by mutableFloatStateOf(settings.choice("backgroundBlur","5").toFloatOrNull()?.coerceIn(0f,32f)?:5f)
     var blur by mutableFloatStateOf(settings.choice("glassBlur","0").toFloatOrNull()?.coerceIn(0f,24f)?:0f)
     var refraction by mutableFloatStateOf(settings.choice("glassBend","85").toFloatOrNull()?.coerceIn(0f,100f)?:85f)
 }
@@ -78,7 +78,7 @@ internal fun Modifier.lens(radius:Int=24,tint:Color=MaterialTheme.colorScheme.su
     if(!LocalGlass.current)return clip(shape).background(tint)
     val panelOrigin=LocalPanelOrigin.current
     val fill=glassFill(LocalOptics.current.transparency,opacity)
-        .coerceAtLeast(if(panelOrigin!=null) .25f else 0f)
+        .coerceAtLeast(if (panelOrigin != null && tint.luminance() < .38f) .10f else 0f)
     val dark=tint.luminance()<.38f
     val edgeDp=LocalOptics.current.edge/10f
     val luster=LocalOptics.current.shine/100f

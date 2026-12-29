@@ -245,7 +245,7 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                         onValueChangeFinished={settings.choose("glassShine",optics.shine.toInt().toString())})
                     if(api<33)Text("Blur requires Android 12. Refraction requires Android 13.",style=MaterialTheme.typography.bodySmall)
                     TextButton(onClick={
-                        optics.backgroundBlur=16f;settings.choose("backgroundBlur","16")
+                        optics.backgroundBlur=5f;settings.choose("backgroundBlur","5")
                         optics.dispersion=55f;settings.choose("glassDispersion","55")
                         optics.shine=82f;optics.edge=5f;optics.transparency=100f
                         settings.choose("glassTransparency","100");settings.choose("glassEdge","5");settings.choose("glassShine","82")

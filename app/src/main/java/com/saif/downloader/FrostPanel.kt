@@ -33,6 +33,7 @@ internal fun FrostPanel(
     val dark = surface.luminance() < .38f
     val scene = LocalScene.current
     val hasWallpaper = LocalPlane.current != null
+    val name = scene.name
     val picture = LocalWallpaperFrame.current
     val origin = remember { mutableStateOf(Offset.Zero) }
     val layer = rememberGraphicsLayer()
@@ -44,18 +45,18 @@ internal fun FrostPanel(
     Box(panel.onGloballyPositioned { origin.value = it.positionOnScreen() }) {
         Box(Modifier.matchParentSize().blur(blur.dp).drawWithContent {
             val frame = if (hasWallpaper) picture?.value else null
+            val phase = scene.phase
             layer.record {
                 when {
                     frame != null -> wallFrame(frame, dark)
-                    hasWallpaper && scene.name in scenes -> paintScene(scene.name, 0f, dark)
+                    name in scenes && name != "Plain" -> paintScene(name, phase, dark)
                     else -> drawRect(fallback)
                 }
-                drawRect(surface.copy(alpha = .32f))
+                if (dark) drawRect(Color(0x24020a18))
             }
             drawLayer(layer)
             drawContent()
         })
-        Box(Modifier.matchParentSize().background(surface.copy(alpha = .47f)))
         CompositionLocalProvider(LocalPlane provides layer, LocalPanelOrigin provides origin) {
             content()
         }
