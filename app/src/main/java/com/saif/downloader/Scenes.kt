@@ -42,6 +42,8 @@ internal class SceneState(private val settings: AppSettings, val dark: Boolean, 
     // Do not synchronously copy video frames while the menu is moving.
     var pauseWallpaperSampling=false
     var phase by mutableFloatStateOf(0f)
+    var frostUsers by mutableIntStateOf(0)
+    var bounds by mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)
     var origin by mutableStateOf(Offset.Zero)
 }
 internal val LocalScene=staticCompositionLocalOf<SceneState>{error("Missing wallpaper")}
@@ -62,6 +64,9 @@ internal val LocalPlane=compositionLocalOf<androidx.compose.ui.graphics.layer.Gr
             delay(60_000L - now.second * 1000L - now.nano / 1_000_000L)
         }
     }
+    val frosted = state.frostUsers > 0 && LocalGlass.current
+    val effect = if (frosted) frostEffect() else null
+    val show = active || frosted
     val layer=rememberGraphicsLayer()
     val name=state.name
     val animated = name in dayArt || name in nightArt || name in classics.take(7)
@@ -72,19 +77,21 @@ internal val LocalPlane=compositionLocalOf<androidx.compose.ui.graphics.layer.Gr
             if (!state.pauseWallpaperSampling) state.phase = (state.phase + .009f) % 6.2831855f
         }
     }
-    CompositionLocalProvider(LocalScene provides state,LocalPlane provides if(active&&name!="Plain")layer else null){
+    CompositionLocalProvider(LocalScene provides state,LocalPlane provides if(show&&name!="Plain")layer else null){
         Box(Modifier.fillMaxSize()){
         val play=state.live&&!saving&&LocalMotion.current.enabled
-        val picture=wallpaperFrame(name,play,active)
-        Box(Modifier.fillMaxSize().onGloballyPositioned{state.origin=it.positionOnScreen()}.drawWithContent{
-            if(active&&name!="Plain"){
+        val picture=wallpaperFrame(name,play,show)
+        Box(Modifier.fillMaxSize().onGloballyPositioned{state.origin=it.positionOnScreen();state.bounds=it.size}.drawWithContent{
+            if(show&&name!="Plain"){
                 val t=state.phase
                 val bitmap=picture.value
+                layer.renderEffect = effect
                 layer.record{
                     if(bitmap==null)paintScene(if(name in scenes)name else resolveWallpaper(ADAPTIVE_WALL, dark, wide, state.date),t,dark)
                     else wallFrame(bitmap,dark)
+                    if (frosted && dark) drawRect(Color(0x24020a18))
                 }
-                if(bitmap!=null&&play&&isMovie(name))wallShade(dark)
+                if(!frosted&&bitmap!=null&&play&&isMovie(name))wallShade(dark)
                 else drawLayer(layer)
             }
             drawContent()

@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.mozilla.geckoview.GeckoView
 
-private fun View.pageSurface(): SurfaceView? {
+internal fun View.pageSurface(): SurfaceView? {
     if (this is SurfaceView && holder.surface.isValid) return this
     if (this is ViewGroup) for (i in 0 until childCount) {
         getChildAt(i).pageSurface()?.let { return it }

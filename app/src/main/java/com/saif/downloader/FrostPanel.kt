@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.unit.dp
@@ -16,12 +17,33 @@ import androidx.compose.ui.unit.dp
 internal val LocalWallpaperFrame = compositionLocalOf<State<ImageBitmap?>?> { null }
 internal val LocalPanelOrigin = compositionLocalOf<State<Offset>?> { null }
 
-// Popups and sheets have their own window. Record the raw colors here so lenses
-// never reference a graphics layer owned by another window or blur their labels.
+@Composable
+internal fun frostEffect(): RenderEffect? {
+    val radius = with(androidx.compose.ui.platform.LocalDensity.current) {
+        LocalOptics.current.backgroundBlur.dp.toPx()
+    }
+    return remember(radius) {
+        if (android.os.Build.VERSION.SDK_INT >= 31 && radius > 0f)
+            BlurEffect(radius, radius, TileMode.Clamp) else null
+    }
+}
+
+// The root extends behind system bars. Keep controls inside their safe insets.
+@Composable
+internal fun FullScreenFrost(enabled: Boolean) {
+    val scene = LocalScene.current
+    if (enabled && LocalGlass.current) DisposableEffect(scene) {
+        scene.frostUsers++
+        onDispose { scene.frostUsers-- }
+    }
+}
+
 @Composable
 internal fun FrostPanel(
     modifier: Modifier = Modifier,
     radius: Int = 0,
+    overlay: Backdrop? = null,
+    wallpaper: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val surface = MaterialTheme.colorScheme.surface
@@ -30,32 +52,45 @@ internal fun FrostPanel(
         Box(panel.background(surface), content = content)
         return
     }
-    val dark = surface.luminance() < .38f
     val scene = LocalScene.current
-    val hasWallpaper = LocalPlane.current != null
     val name = scene.name
     val picture = LocalWallpaperFrame.current
-    val origin = remember { mutableStateOf(Offset.Zero) }
+    val origin = remember(scene) { derivedStateOf { scene.origin } }
     val layer = rememberGraphicsLayer()
-    val blur = LocalOptics.current.backgroundBlur
-    val fallback = remember(dark) {
-        Brush.linearGradient(if (dark) listOf(Color(0xff294769), Color(0xff383355), Color(0xff623749))
-            else listOf(Color(0xffbbddff), Color(0xffdedaff), Color(0xffffd7df)))
-    }
-    Box(panel.onGloballyPositioned { origin.value = it.positionOnScreen() }) {
-        Box(Modifier.matchParentSize().blur(blur.dp).drawWithContent {
-            val frame = if (hasWallpaper) picture?.value else null
+    val effect = frostEffect()
+    var location by remember { mutableStateOf(Offset.Zero) }
+    Box(panel.onGloballyPositioned { location = it.positionOnScreen() }) {
+        // A dialog owns a separate render tree. Record once in root coordinates,
+        // then move only the viewport as the sheet slides. The effect belongs to
+        // the shared layer so every child lens receives already frosted pixels.
+        Box(Modifier.matchParentSize().drawWithCache {
+            val bounds = scene.bounds
+            val frame = if (wallpaper) picture?.value else null
             val phase = scene.phase
-            layer.record {
-                when {
-                    frame != null -> wallFrame(frame, dark)
-                    name in scenes && name != "Plain" -> paintScene(name, phase, dark)
-                    else -> drawRect(fallback)
+            val root = scene.origin
+            val ready = bounds.width > 0 && bounds.height > 0
+            if (ready) {
+                layer.renderEffect = effect
+                layer.record(density = this, layoutDirection = layoutDirection, size = bounds) {
+                    drawRect(surface)
+                    if (wallpaper) {
+                        if (frame != null) wallFrame(frame, scene.dark)
+                        else if (name in scenes && name != "Plain") paintScene(name, phase, scene.dark)
+                    }
+                    if (overlay != null) {
+                        val shift = overlay.origin - root
+                        translate(shift.x, shift.y) { drawImage(overlay.bitmap, dstSize = overlay.bounds) }
+                    }
+                    if (scene.dark) drawRect(Color(0x24020a18))
+                    if (overlay != null) drawRect(surface.copy(alpha = if (scene.dark) .36f else .32f))
                 }
-                if (dark) drawRect(Color(0x24020a18))
             }
-            drawLayer(layer)
-            drawContent()
+            onDrawBehind {
+                if (ready) {
+                    val shift = root - location
+                    translate(shift.x, shift.y) { drawLayer(layer) }
+                } else drawRect(surface)
+            }
         })
         CompositionLocalProvider(LocalPlane provides layer, LocalPanelOrigin provides origin) {
             content()

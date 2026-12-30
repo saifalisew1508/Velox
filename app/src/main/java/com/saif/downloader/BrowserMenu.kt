@@ -26,11 +26,12 @@ internal fun BrowserMenu(
     browser: GeckoBrowser,
     settings: AppSettings,
     offerDefault: Boolean,
+    menuImage: Backdrop?,
     navigate: (String) -> Unit,
 ) {
     val tab = browser.current
     val context = LocalContext.current
-    val site = validatedUrl(tab.url) != null
+    val site = tab.surface != TabSurface.HOME && validatedUrl(tab.url) != null
     val colors = MaterialTheme.colorScheme
     var more by remember { mutableStateOf(false) }
     var expandedAddons by remember { mutableStateOf(false) }
@@ -137,7 +138,11 @@ internal fun BrowserMenu(
         containerColor = Color.Transparent,
         dragHandle = null,
     ) {
-        FrostPanel(Modifier.fillMaxWidth()) {
+        FrostPanel(
+            Modifier.fillMaxWidth(),
+            overlay = menuImage,
+            wallpaper = tab.surface == TabSurface.HOME && !tab.privateMode,
+        ) {
             Column(
                 Modifier.fillMaxWidth()
                     .pointerInput(leaving) {

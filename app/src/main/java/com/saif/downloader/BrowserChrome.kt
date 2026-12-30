@@ -68,16 +68,18 @@ internal fun BrowserChrome(
         engine = settings.defaultEngine(tab.privateMode)
     }
     val voice = rememberVoiceInput { go(it) }
+    var editing by remember(tab) { mutableStateOf(false) }
+    val searching = editing && dialog.isEmpty()
+    FullScreenFrost(searching && !tab.privateMode)
     val backdrop =
         when {
             tab.privateMode -> Color(0xff39215f)
-            home -> Color.Transparent
+            home || (searching && LocalGlass.current) -> Color.Transparent
             else -> colors.background
         }
-    var editing by remember(tab) { mutableStateOf(false) }
     LaunchedEffect(tab, tab.url, editing) { if (!editing) field = TextFieldValue(tab.url) }
     LaunchedEffect(browser.focusAddress) {
-        if (browser.focusAddress && dialog.isNotEmpty()) open("")
+        if (browser.focusAddress && dialog.isNotEmpty() && dialog != "Menu") open("")
     }
     val allowPreview = settings.flag("previews", true) && !home && !tab.privateMode
     LaunchedEffect(tab, view, tab.url, tab.captureVersion, allowPreview, dialog == "Tabs") {
@@ -130,9 +132,11 @@ internal fun BrowserChrome(
         if (browser.focusAddress && dialog.isEmpty()) {
             tab.hideToolbar = false
             withFrameNanos {}
-            requester.requestFocus()
-            keyboard?.show()
-            browser.focusAddress = false
+            if (browser.focusAddress) {
+                browser.focusAddress = false
+                requester.requestFocus()
+                keyboard?.show()
+            }
         }
     }
     BackHandler(editing) {
@@ -452,7 +456,12 @@ internal fun BrowserChrome(
                         )
                     }
                 if (!editing)
-                    IconButton(modifier = Modifier.width(36.dp), onClick = { open("Menu") }) {
+                    IconButton(modifier = Modifier.size(48.dp), onClick = {
+                        browser.focusAddress = false
+                        expanded = false
+                        focus.clearFocus(force = true)
+                        open("Menu")
+                    }) {
                         Icon(Icons.Default.MoreVert, "Browser menu", tint = tint)
                     }
             }
@@ -501,8 +510,11 @@ internal fun BrowserChrome(
             }
         }
     }
+    val (chromeModifier, menuImage) = menuBackdrop(
+        tab, home, view, dialog == "Menu", Modifier.fillMaxSize(),
+    )
     Column(
-        Modifier.fillMaxSize()
+        chromeModifier
             .clipToBounds()
             .background(backdrop)
             .modeReveal(tab.privateMode, if (tab.privateMode) Color(0xff39215f) else colors.background),
@@ -590,7 +602,7 @@ internal fun BrowserChrome(
         }
         onPauseOrDispose { job.cancel() }
     }
-    if (dialog == "Menu") BrowserMenu(browser, settings, offerDefault, open)
+    if (dialog == "Menu") BrowserMenu(browser, settings, offerDefault, menuImage, open)
 }
 
 @Composable
