@@ -477,11 +477,12 @@ internal fun BrowserChrome(
     }
     @Composable
     fun results() {
-        if (editing && dialog.isEmpty())
-            FrostPanel(
+        if (searching)
+            SearchFrost(
                 Modifier.fillMaxSize().clickable {
                     focus.clearFocus()
                 },
+                privateTab = tab.privateMode,
             ) {
                 Suggestions(
                     browser,

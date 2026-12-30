@@ -82,7 +82,7 @@ internal fun FrostPanel(
                         translate(shift.x, shift.y) { drawImage(overlay.bitmap, dstSize = overlay.bounds) }
                     }
                     if (scene.dark) drawRect(Color(0x24020a18))
-                    if (overlay != null) drawRect(surface.copy(alpha = if (scene.dark) .36f else .32f))
+                    if (overlay != null) drawRect(surface.copy(alpha = if (scene.dark) .30f else .14f))
                 }
             }
             onDrawBehind {
@@ -95,5 +95,26 @@ internal fun FrostPanel(
         CompositionLocalProvider(LocalPlane provides layer, LocalPanelOrigin provides origin) {
             content()
         }
+    }
+}
+
+// Reuse the root plane in the same window. Cover the page or shortcuts below
+// suggestions without fitting a second copy of the wallpaper to this slot.
+@Composable
+internal fun SearchFrost(modifier: Modifier, privateTab: Boolean, content: @Composable BoxScope.() -> Unit) {
+    val scene = LocalScene.current
+    val plane = LocalPlane.current
+    val surface = MaterialTheme.colorScheme.surface
+    val show = LocalGlass.current && !privateTab && scene.frostUsers > 0 && plane != null
+    var location by remember { mutableStateOf(Offset.Zero) }
+    Box(modifier.clipToBounds().onGloballyPositioned { location = it.positionOnScreen() }
+        .drawBehind {
+            drawRect(surface)
+            if (show && plane != null) {
+                val shift = scene.origin - location
+                translate(shift.x, shift.y) { drawLayer(plane) }
+            }
+        }) {
+        CompositionLocalProvider(LocalPlane provides if (show) plane else null) { content() }
     }
 }

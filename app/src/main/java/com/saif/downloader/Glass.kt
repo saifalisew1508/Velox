@@ -173,7 +173,8 @@ fun GlassPanel(modifier:Modifier=Modifier,radius:Int=20,content:@Composable BoxS
 @Composable
 internal fun GlassHeaderScreen(modifier: Modifier, header:@Composable ()->Unit,body:@Composable ColumnScope.(Modifier)->Unit){
     FullScreenFrost(true)
-    Box(modifier.fillMaxSize()){
+    val background = if (LocalGlass.current) Color.Transparent else MaterialTheme.colorScheme.surface
+    Box(modifier.fillMaxSize().background(background)){
       Column(Modifier.fillMaxSize()){
         Box(if(LocalGlass.current)Modifier.padding(8.dp).lens(28) else Modifier.fillMaxWidth()){header()}
         body(Modifier)
