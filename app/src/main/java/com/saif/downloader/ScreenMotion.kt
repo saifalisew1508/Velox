@@ -3,6 +3,8 @@ package com.saif.downloader
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
@@ -50,18 +52,37 @@ internal fun Modifier.previewBack(enabled: Boolean = true, commit: () -> Unit): 
     }
 }
 
-// New section only, so dialogs, listeners, scroll state and effects have a single owner.
+// Chromium UI Interpolators.STANDARD_INTERPOLATOR expressed as Compose easing.
+private val browserEase = CubicBezierEasing(.2f, 0f, 0f, 1f)
+
 @Composable
-internal fun Modifier.sectionEntrance(section: String): Modifier {
+internal fun Modifier.sectionEntrance(section: String, anchor: Float = .5f): Modifier {
     val enabled = LocalMotion.current.enabled
     val entry = remember(section) { Animatable(if (enabled) 0f else 1f) }
+    val pivot = remember(section) { if (section.isEmpty()) .5f else anchor.coerceIn(0f, 1f) }
     LaunchedEffect(entry, enabled) {
-        if (enabled) entry.animateTo(1f, tween(185)) else entry.snapTo(1f)
+        if (enabled) entry.animateTo(1f, tween(285, easing = browserEase)) else entry.snapTo(1f)
     }
     return graphicsLayer {
         val remaining = if (enabled) 1f - entry.value else 0f
-        translationX = remaining * (if (section.isEmpty()) -16.dp.toPx() else 16.dp.toPx())
-        alpha = 1f - .25f * remaining
+        transformOrigin = TransformOrigin(.5f, pivot)
+        scaleX = 1f - .09f * remaining
+        scaleY = 1f - (if (section.isEmpty()) .10f else .36f) * remaining
+        translationY = 24.dp.toPx() * remaining
+        alpha = 1f - .72f * remaining
+    }
+}
+
+// Material owns the sheet's vertical travel and drag. Ease in the controls
+// independently without a second sheet animation or changing measured height.
+@Composable
+internal fun Modifier.menuEntrance(): Modifier {
+    if (!LocalMotion.current.enabled) return this
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(progress) { progress.animateTo(1f, tween(300, easing = browserEase)) }
+    return graphicsLayer {
+        translationY = (1f - progress.value) * 32.dp.toPx()
+        alpha = .45f + .55f * progress.value
     }
 }
 

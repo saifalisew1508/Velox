@@ -11,3 +11,17 @@ internal fun shouldDismiss(dx:Float,width:Int)=width>0 && kotlin.math.abs(dx)>wi
 
 internal fun shouldOpenHome(mode:String,now:Long,lastBackground:Long):Boolean =
     mode=="Homepage" || (mode=="After four hours" && now>=lastBackground && now-lastBackground>=4*60*60*1000L)
+
+// Fenix ToolbarGestureHandler uses platform touch slop and a dominant axis.
+// Lock that axis once so a diagonal release cannot also trigger another action.
+internal enum class ToolbarAxis { Horizontal, Vertical }
+
+internal fun toolbarAxis(dx: Float, dy: Float, slop: Float): ToolbarAxis? {
+    val x = kotlin.math.abs(dx)
+    val y = kotlin.math.abs(dy)
+    return when {
+        x > slop && x > 1.2f * y -> ToolbarAxis.Horizontal
+        y > slop && y > 1.2f * x -> ToolbarAxis.Vertical
+        else -> null
+    }
+}

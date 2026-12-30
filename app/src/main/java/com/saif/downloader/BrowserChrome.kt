@@ -173,30 +173,38 @@ internal fun BrowserChrome(
 
     @Composable
     fun bar() {
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val swipe =
-            Modifier.pointerInput(tab, group, editing) {
+            Modifier.pointerInput(tab, group, editing, rtl) {
                 awaitEachGesture {
                     val start = awaitFirstDown(requireUnconsumed = false)
                     var end = start.position
+                    var axis: ToolbarAxis? = null
+                    val menuEdge = if (rtl) start.position.x else size.width - start.position.x
+                    val reserved = !editing && menuEdge <= 50.dp.toPx()
                     do {
                         val event =
                             awaitPointerEvent(
                                 androidx.compose.ui.input.pointer.PointerEventPass.Initial,
                             )
-                        val point = event.changes.firstOrNull { it.id == start.id } ?: break
+                        if (reserved || event.changes.size != 1) return@awaitEachGesture
+                        val point = event.changes.firstOrNull { it.id == start.id } ?: return@awaitEachGesture
                         end = point.position
+                        val motion = end - start.position
+                        if (axis == null) axis = toolbarAxis(motion.x, motion.y, viewConfiguration.touchSlop)
                     } while (point.pressed)
                     val delta = end - start.position
                     if (
-                        !editing &&
+                        !editing && axis == ToolbarAxis.Horizontal &&
                             kotlin.math.abs(delta.x) > 64.dp.toPx() &&
                             kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y) &&
                             settings.flag("swipe", true)
                     ) {
-                        val index = group.indexOf(tab) + if (delta.x < 0) 1 else -1
+                        val index = group.indexOf(tab) + if ((delta.x < 0) != rtl) 1 else -1
                         group.getOrNull(index)?.let { select(it) }
                     } else if (
-                        kotlin.math.abs(delta.y) > 50.dp.toPx() && settings.flag("vertical", true)
+                        axis == ToolbarAxis.Vertical && kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x) &&
+                            kotlin.math.abs(delta.y) > 50.dp.toPx() && settings.flag("vertical", true)
                     ) {
                         focus.clearFocus()
                         open("Tabs")

@@ -14,6 +14,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,8 +49,16 @@ internal fun Modifier.settingsCapsule():Modifier {
 }
 
 @Composable
-private fun Option(label:String,detail:String="",click:()->Unit){
-    Column(Modifier.settingsCapsule().clickable(onClick=click).padding(horizontal=18.dp),verticalArrangement=Arrangement.Center){
+private fun Option(label:String, detail:String="", onOrigin: ((Float) -> Unit)? = null, click:()->Unit){
+    val center = remember { floatArrayOf(.5f) }
+    val track = if (onOrigin == null) Modifier else Modifier.onGloballyPositioned {
+        center[0] = (it.positionInRoot().y + it.size.height * .5f) /
+            it.findRootCoordinates().size.height.coerceAtLeast(1)
+    }
+    Column(Modifier.settingsCapsule().then(track).clickable {
+        onOrigin?.invoke(center[0])
+        click()
+    }.padding(horizontal=18.dp),verticalArrangement=Arrangement.Center){
         Text(label,style=MaterialTheme.typography.bodyLarge,maxLines=if(detail.isBlank())2 else 1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         if(detail.isNotBlank())Text(detail,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -63,6 +74,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
     var query by rememberSaveable{mutableStateOf("")}
     var sheet by remember{mutableStateOf("")}
 
+    var anchor by remember { mutableFloatStateOf(.5f) }
     val scroll=rememberScrollState()
     var parents by rememberSaveable{mutableStateOf(arrayListOf<String>())}
     fun nested(target:String){parents=ArrayList(parents+section);section=target}
@@ -138,10 +150,10 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
             }
         }
     }
-    if(section=="Network"){NetworkScreen(browser,settings){back()};return}
-    if(section=="DNS over HTTPS"){GeckoDnsDialog(browser,settings){back()};return}
+    if(section=="Network"){Box(Modifier.fillMaxSize().sectionEntrance(section,anchor)){NetworkScreen(browser,settings){back()}};return}
+    if(section=="DNS over HTTPS"){Box(Modifier.fillMaxSize().sectionEntrance(section,anchor)){GeckoDnsDialog(browser,settings){back()}};return}
     if(sheet=="Extensions"||sheet=="TranslateStore"){GeckoExtensions(browser,if(sheet=="TranslateStore")"translate" else ""){sheet=""};return}
-    GlassHeaderScreen(modifier = screen.sectionEntrance(section), header={
+    GlassHeaderScreen(modifier = screen.sectionEntrance(section, anchor), header={
         Row(Modifier.fillMaxWidth().heightIn(min=62.dp).padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick={back()}){Icon(Icons.Default.ArrowBack,"Back")}
             if(searching&&section.isBlank()){
@@ -179,7 +191,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                                     }
                                     Switch(debug,{debug=it;browser.runtime.settings.setRemoteDebuggingEnabled(it)})
                                 }
-                            }else Option(when(name){"Network"->"VPN/DNS";"Local Network Access / Nearby Devices"->"Local network access";else->name},detail(name)){
+                            }else Option(when(name){"Network"->"VPN/DNS";"Local Network Access / Nearby Devices"->"Local network access";else->name},detail(name), onOrigin = { anchor = it }){
                                 when(name){
                                     "Set as default browser"->defaultBrowser(context)
                                     "Extensions"->sheet=name
@@ -489,7 +501,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                     }
                     "Data collection"->Text("History, bookmarks and preferences are stored locally. Searches go to the selected provider. Extensions and filter updates contact their publishers. Downloads use Android networking.",Modifier.padding(18.dp))
                     "About Velox"->{
-                        Option("Check for updates","Check the latest Velox release",LocalUpdateCheck.current)
+                        Option("Check for updates","Check the latest Velox release",click = LocalUpdateCheck.current)
                         Text("Velox "+context.packageManager.getPackageInfo(context.packageName,0).versionName,Modifier.padding(18.dp),style=MaterialTheme.typography.titleLarge)
                         Option("FFmpegKit 6.1.1", "Android fork · Source and build information") {
                             browser.newTab("https://github.com/moizhassankh/ffmpeg-kit-android-16KB/tree/0ea7de70ceb270dadb15e4468d94a7648babe1b3", browser.current.privateMode)

@@ -144,7 +144,7 @@ internal fun BrowserMenu(
             wallpaper = tab.surface == TabSurface.HOME && !tab.privateMode,
         ) {
             Column(
-                Modifier.fillMaxWidth()
+                Modifier.fillMaxWidth().menuEntrance()
                     .pointerInput(leaving) {
                         if (leaving) awaitPointerEventScope {
                             while (true) awaitPointerEvent(PointerEventPass.Initial)
