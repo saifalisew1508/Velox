@@ -2,13 +2,13 @@
 
 ## Velox downloads
 
-[Release notes](releases/1.10.0.md) · [Velox 1.10.0 on GitHub](https://github.com/saifalisew1508/Velox/releases/tag/v1.10.0)
+[Release notes](releases/1.11.0.md) · [Velox 1.11.0 on GitHub](https://github.com/saifalisew1508/Velox/releases/tag/v1.11.0)
 
-| Platform | Velox 1.10.0 | Installation |
+| Platform | Velox 1.11.0 | Installation |
 | --- | --- | --- |
-| Android | [Android packages](https://github.com/saifalisew1508/Velox/releases/tag/v1.10.0#assets) | APKs require release signing. An AAB cannot be installed directly. |
-| iOS | [Unsigned IPA](https://github.com/saifalisew1508/Velox/releases/download/v1.10.0/Velox-1.10.0-ios-unsigned.ipa) | Requires signing and provisioning. |
-| Windows x64 | [Installer](https://github.com/saifalisew1508/Velox/releases/download/v1.10.0/Velox-1.10.0-windows-x64-setup.exe) · [Portable ZIP](https://github.com/saifalisew1508/Velox/releases/download/v1.10.0/Velox-1.10.0-windows-x64.zip) | Run the installer or extract the ZIP and open Velox.exe. |
+| Android | [Android packages](https://github.com/saifalisew1508/Velox/releases/tag/v1.11.0#assets) | APKs require release signing. An AAB cannot be installed directly. |
+| iOS | [Unsigned IPA](https://github.com/saifalisew1508/Velox/releases/download/v1.11.0/Velox-1.11.0-ios-unsigned.ipa) | Requires signing and provisioning. |
+| Windows x64 | [Installer](https://github.com/saifalisew1508/Velox/releases/download/v1.11.0/Velox-1.11.0-windows-x64-setup.exe) · [Portable ZIP](https://github.com/saifalisew1508/Velox/releases/download/v1.11.0/Velox-1.11.0-windows-x64.zip) | Run the installer or extract the ZIP and open Velox.exe. |
 
 Links become available as GitHub publishes each package. iOS uploads separately after Android and Windows.
 
@@ -42,7 +42,7 @@ Choose **Configure Secure DNS** to set GeckoView DNS over HTTPS. Max uses the se
 
 ### Appearance and storage
 
-In Customize, adjust Background blur for panels and Liquid glass blur for their controls. For a clear lens over a frosted sheet, try 16 dp background blur and 0 dp liquid blur. Battery Saver disables glass.
+In Customize, adjust Background blur for panels and Liquid glass blur for their controls. For a clear lens over a frosted sheet, try 5 dp background blur and 0 dp liquid blur. Battery Saver disables glass.
 
 Regular tab previews live in memory and refresh as pages render. Choose Settings → Tabs to turn previews off. Settings → Privacy and security → Cache clears previews separately or together with cached web files and temporary media details.
 
