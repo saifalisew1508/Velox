@@ -43,4 +43,27 @@ class SharedVideoTest {
         assertEquals(listOf(webm), rows.first().copy(mime="video/webm").partners(listOf(other,webm)))
         assertEquals(MediaKind.AUDIO, kindOf("sound.webm","audio/webm"))
     }
+
+    @Test fun statusMessagesMustMatchTheTopVideo() {
+        val status = JSONObject().put("formatStatus","restricted").put("videoId",id)
+        assertTrue(acceptsBridgeMessage(status, watch, watch, true))
+        assertFalse(acceptsBridgeMessage(status, watch, watch, false))
+        assertFalse(acceptsBridgeMessage(status, watch, watch + "2", true))
+        status.put("formatStatus","fake")
+        assertFalse(acceptsBridgeMessage(status, watch, watch, true))
+    }
+
+    @Test fun preferPlayable720AndIncludeAudioInSize() {
+        val base = VideoFormat("https://a.googlevideo.com/file","video/mp4",true,
+            "avc1","720p","",true,720,30,1000000,5000000)
+        val audio = base.copy(mime="audio/mp4",height=0,bytes=0,estimate=500000)
+        val high = base.copy(height=1080)
+        val low = base.copy(height=360,adaptive=false)
+        assertEquals(base, suggestedFormat(listOf(high,base,low,audio)))
+        assertEquals(low, suggestedFormat(listOf(high,base,low)))
+        assertEquals(audio, suggestedFormat(listOf(audio)))
+        assertEquals(5500000L to true, base.downloadSize(audio))
+        assertEquals(5000000L to false, base.downloadSize(null))
+        assertNull(base.downloadSize(audio.copy(estimate=0)))
+    }
 }

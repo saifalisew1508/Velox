@@ -41,6 +41,7 @@ internal data class VideoFormat(
     val fps: Int,
     val bitrate: Long,
     val bytes: Long,
+    val estimate: Long = 0,
 ) {
     val audio get() = mime.startsWith("audio/")
     val manifest get() = mime.startsWith("application/")
@@ -68,6 +69,25 @@ internal data class VideoFormat(
 internal fun VideoFormat.partners(rows: List<VideoFormat>): List<VideoFormat> =
     rows.filter { compatible(it) }
         .sortedWith(compareByDescending<VideoFormat> { it.primary }.thenByDescending { it.bitrate })
+
+internal fun VideoFormat.downloadSize(audioTrack: VideoFormat?): Pair<Long, Boolean>? {
+    val parts = listOfNotNull(this, audioTrack)
+    if (parts.any { it.bytes <= 0 && it.estimate <= 0 }) return null
+    return parts.sumOf { if (it.bytes > 0) it.bytes else it.estimate } to
+        parts.any { it.bytes <= 0 }
+}
+
+internal fun suggestedFormat(rows: List<VideoFormat>): VideoFormat? {
+    val playable = rows.filter { row ->
+        !row.manifest && !row.audio && (!row.adaptive || rows.any { row.compatible(it) })
+    }
+    val balanced = playable.filter { it.height in 1..720 }
+    return balanced.maxWithOrNull(compareBy<VideoFormat> { it.height }
+        .thenBy { it.mime == "video/mp4" }.thenBy { !it.adaptive })
+        ?: playable.minByOrNull { it.height }
+        ?: rows.firstOrNull { it.audio && it.primary }
+        ?: rows.firstOrNull { !it.manifest }
+}
 
 internal data class VideoCatalog(
     val id: String, val title: String, val agent: String, val rows: List<VideoFormat>,
@@ -103,7 +123,8 @@ internal fun parseVideoCatalog(page: String, message: JSONObject): VideoCatalog?
             row.optString("quality").displayText(24), row.optString("language").displayText(48),
             row.optBoolean("primary"), row.optInt("height").coerceIn(0, 32768),
             row.optInt("fps").coerceIn(0, 480), row.optLong("bitrate").coerceIn(0L, 1_000_000_000L),
-            row.optLong("bytes").coerceIn(0L, 10_000_000_000_000L))
+            row.optLong("bytes").coerceIn(0L, 10_000_000_000_000L),
+            row.optLong("estimate").coerceIn(0L, 10_000_000_000_000L))
     }
     if (rows.isEmpty()) return null
     return VideoCatalog(id, message.optString("title").displayText(140).ifBlank { "Video" },
