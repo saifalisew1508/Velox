@@ -18,7 +18,11 @@ class GeckoTab(val session: GeckoSession, initial: String, val privateMode: Bool
     var missingCurrent by mutableStateOf(false)
     var slots by mutableStateOf<Map<String, Int>>(emptyMap())
 
+    internal var requestedVideo by mutableStateOf<String?>(null)
+    internal var videoCatalog by mutableStateOf<VideoCatalog?>(null)
+
     fun resetFeed() {
+        videoCatalog = null
         playerSeconds = null
         playerPage = null
         videoPresent = false

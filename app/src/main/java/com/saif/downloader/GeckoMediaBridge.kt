@@ -34,6 +34,11 @@ internal fun bindMediaBridge(
                     return null
                 val page = sender.url
                 if (!acceptsBridgeMessage(message, page, tab.url, sender.isTopLevel)) return null
+                if (message.has("formats")) {
+                    val catalog = parseVideoCatalog(page, message) ?: return null
+                    tab.videoCatalog = catalog
+                    return GeckoResult.fromValue<Any>(true)
+                }
                 if (message.optBoolean("preloadAllowed"))
                     return GeckoResult.fromValue<Any>(
                         !tab.privateMode &&
