@@ -338,7 +338,14 @@ fun GeckoBrowserPanel(
             }
         }
     formatId?.let { id ->
-        FormatSheet(browser, id, { formatId = null }, onVerifiedDownload, onStream)
+        FormatSheet(
+            browser, id, close = { formatId = null },
+            scanPage = {
+                formatId = null
+                find(force = true)
+            },
+            file = onVerifiedDownload, stream = onStream
+        )
     }
     if (dialog == "Media")
         ModalBottomSheet(

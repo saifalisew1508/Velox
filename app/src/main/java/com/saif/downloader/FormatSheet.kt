@@ -21,6 +21,7 @@ internal fun FormatSheet(
     browser: GeckoBrowser,
     requestedId: String,
     close: () -> Unit,
+    scanPage: () -> Unit,
     file: (MediaLinkResult) -> Unit,
     stream: (String, String, MediaRequestContext) -> Unit,
 ) {
@@ -68,7 +69,13 @@ internal fun FormatSheet(
                     else "Looking for available video and audio formats…", Modifier.padding(vertical = 12.dp))
                 Row {
                     TextButton(onClick = close) { Text("View page") }
-                    TextButton(onClick = { timeout = false; browser.navigate(sharedVideoPage("https://youtu.be/$requestedId")) }) { Text("Retry") }
+                    if (timeout) TextButton(onClick = {
+                        timeout = false
+                        browser.navigate(sharedVideoPage("https://youtu.be/$requestedId"))
+                    }) { Text("Retry") }
+                }
+                if (timeout && youtubeId(tab.url) == requestedId && tab.videoPresent) {
+                    TextButton(onClick = scanPage) { Text("Check media playing on this page") }
                 }
             } else {
                 val audioRows = remember(data) { data.rows.filter { it.audio } }
