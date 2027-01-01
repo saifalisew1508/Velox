@@ -29,7 +29,7 @@ fun mediaFileTitle(url:String):String=runCatching{URI(url).path.trimEnd('/').sub
 
 data class MediaRequestContext(val referer:String?=null,val userAgent:String?=null,
     val audioTrack:String?=null,val directPair:Boolean=false,val dashKey:String?=null,
-    val privateMode: Boolean = false){
+    val privateMode: Boolean = false, val webmPair: Boolean = false){
     fun headers(destination: String? = null): Map<String, String> = buildMap {
         // Never send a page path, query or credentials as download metadata.
         publicOrigin(referer)?.takeUnless { usesHttp(destination) && it.startsWith("https:") }

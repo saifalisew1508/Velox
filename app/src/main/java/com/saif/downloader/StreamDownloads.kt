@@ -290,27 +290,29 @@ class StreamWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                             val (body, base) = source.manifest(requireNotNull(audioUrl))
                             parseClearVodHls(body.removePrefix("\uFEFF"), base)
                         }
-                    val joined = source.muxMp4(folder, playlist, sound, directPair || dash != null)
+                    val webm = directPair && record.optBoolean("webmPair")
+                    val outputType = if (webm) "video/webm" else "video/mp4"
+                    val joined = source.muxTracks(folder, playlist, sound, directPair || dash != null, webm)
                     currentCoroutineContext().ensureActive()
                     control.checkRunning()
                     val filename =
                         record.optString("title").take(140) +
                             "-" +
                             (-id).toString().takeLast(6) +
-                            ".mp4"
+                            (if (webm) ".webm" else ".mp4")
                     val dest =
                         output
                             ?: createOutput(
                                 applicationContext,
                                 record.optString("location", "External storage"),
                                 filename,
-                                "video/mp4",
+                                outputType,
                             )
                     output = dest
                     store.update(id) {
                         it.put("output", dest.toString())
-                            .put("mime", "video/mp4")
-                            .put("detail", "Saving MP4")
+                            .put("mime", outputType)
+                            .put("detail", if (webm) "Saving WebM" else "Saving MP4")
                     }
                     checkNotNull(resolver.openOutputStream(dest, "wt")).use { out ->
                         joined.inputStream().use { input ->

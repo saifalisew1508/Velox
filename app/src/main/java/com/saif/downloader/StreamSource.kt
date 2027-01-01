@@ -148,11 +148,12 @@ internal class StreamSource(
     }
 
     // Never pass a remote playlist or a server-controlled filename to FFmpeg.
-    suspend fun muxMp4(
+    suspend fun muxTracks(
         folder: File,
         video: ClearPlaylist,
         audio: ClearPlaylist?,
         direct: Boolean,
+        webm: Boolean,
     ): File {
         folder.deleteRecursively()
         check(folder.mkdirs()) { "Cannot create track cache" }
@@ -174,12 +175,14 @@ internal class StreamSource(
         control.checkRunning()
         currentCoroutineContext().ensureActive()
         store.update(id) { it.put("detail", "Combining video and audio") }
-        val output = File(folder, "joined.mp4")
-        val formats = if (direct) "mov" else "mov,mpegts,aac,mp3,ac3,eac3"
+        val output = File(folder, if (webm) "joined.webm" else "joined.mp4")
+        val formats = if (webm) "matroska,webm" else if (direct) "mov" else "mov,mpegts,aac,mp3,ac3,eac3"
         val inputs = arrayOf("-protocol_whitelist", "file", "-format_whitelist", formats)
         val extra =
             if (sound == null) emptyArray<String>() else arrayOf(*inputs, "-i", sound.absolutePath)
         val audioMap = if (sound == null) "0:a:0?" else "1:a:0"
+        val container = if (webm) arrayOf("-f", "webm")
+            else arrayOf("-movflags", "+faststart", "-f", "mp4")
         fun mux(codec: String): Boolean {
             val session =
                 com.arthenica.ffmpegkit.FFmpegSession.create(
@@ -200,10 +203,7 @@ internal class StreamSource(
                         "copy",
                         "-c:a",
                         codec,
-                        "-movflags",
-                        "+faststart",
-                        "-f",
-                        "mp4",
+                        *container,
                         output.absolutePath,
                     ),
                 )
@@ -222,8 +222,8 @@ internal class StreamSource(
         val copied = mux("copy")
         currentCoroutineContext().ensureActive()
         control.checkRunning()
-        check(copied || mux("aac")) {
-            "Cannot combine these tracks into MP4. Try another quality."
+        check(copied || (!webm && mux("aac"))) {
+            "Cannot combine these tracks. Try another quality."
         }
         control.checkRunning()
         return output

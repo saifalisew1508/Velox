@@ -303,6 +303,7 @@ class StreamStore(private val context: Context) {
                     .put("dashKey", headers.dashKey)
                     .put("audioTrack", headers.audioTrack)
                     .put("directPair", headers.directPair)
+                    .put("webmPair", headers.directPair && headers.webmPair)
                     .put("location", AppSettings(context).destination())
                     .put("referer", publicOrigin(headers.referer))
                     .put("userAgent", headers.userAgent)
