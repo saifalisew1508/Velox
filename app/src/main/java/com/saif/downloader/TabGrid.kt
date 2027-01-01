@@ -173,18 +173,14 @@ internal fun TabGrid(
                     placeholder = { Text("Search tabs") },
                     shape = CircleShape,
                 )
-            val visible =
-                browser.tabs.filter {
-                    it.privateMode == privateMode &&
-                        (it.title + " " + it.url).contains(filter, true)
-                }
+            val visible = organizedTabs(browser, settings, privateMode, filter)
             if (visible.isEmpty())
                 Text(
                     if (filter.isNotBlank()) "No matching tabs"
                     else if (privateMode) "No private tabs" else "No open tabs",
                     Modifier.padding(24.dp),
                 )
-            val canMove = filter.isEmpty() && visible.size > 1
+            val canMove = filter.isEmpty() && visible.size > 1 && visible.size == browser.tabs.count { it.privateMode == privateMode }
             val motion = LocalMotion.current.enabled
             key(privateMode) {
                 TabGridLayout(list, visible, canMove, browser::moveTab) { drag ->
@@ -240,6 +236,9 @@ internal fun TabGrid(
                                             overflow = TextOverflow.Ellipsis,
                                             style = MaterialTheme.typography.labelMedium,
                                         )
+                                        if (!privateMode && settings.flag("tabGroups", true) && item.tabGroup.isNotBlank())
+                                            Text(item.tabGroup, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                                color = colors.primary, style = MaterialTheme.typography.labelSmall)
                                         if (domain.isNotBlank())
                                             Text(
                                                 domain,

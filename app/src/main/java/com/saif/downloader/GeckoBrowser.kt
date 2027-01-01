@@ -124,6 +124,7 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
             else emptyList()
         val labels = settings.values("gecko_labels")
         val times = settings.values("gecko_times")
+        val groups = settings.values("gecko_groups")
         val now = System.currentTimeMillis()
         val days =
             when (settings.choice("expire", "Manually")) {
@@ -140,6 +141,7 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
                 newTab(url)
                 kept += slots[i] to tabs.last()
                 tabs.last().lastUse = stamp
+                tabs.last().tabGroup = restoredGroup(groups, i, slots[i])
                 tabs.last().title = labels.getOrNull(i)?.substringAfter('|', "").orEmpty()
             }
         }
@@ -282,6 +284,7 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
             settings.save("gecko_tabs", emptyList())
             settings.save("gecko_labels", emptyList())
             settings.save("gecko_times", emptyList())
+            settings.save("gecko_groups", emptyList())
             initializing = true
         } else persist()
         if (settings.flag("quitHistory", true)) {
@@ -329,6 +332,8 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
         runtime.storageController.clearData(StorageController.ClearFlags.SITE_DATA)
         settings.save("gecko_tabs", emptyList())
         settings.save("gecko_labels", emptyList())
+        settings.save("gecko_times", emptyList())
+        settings.save("gecko_groups", emptyList())
         settings.save("history", emptyList())
         settings.save("searches", emptyList())
         closedTabs.clear()
@@ -338,8 +343,9 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
     }
 
     fun persist() {
-        if (closed || initializing || !settings.restoreTabs) return
+        if (closed || initializing) return
         tabs.getOrNull(selected)?.lastUse = System.currentTimeMillis()
+        if (!settings.restoreTabs) return
         val normal = tabs.filter { !it.privateMode && validatedUrl(it.url) != null }
         val active = tabs.getOrNull(selected)
         val order = normal.indices.sortedByDescending { normal[it] === active }
@@ -347,6 +353,7 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
             urls = order.map { normal[it].url },
             times = order.map { "$it|" + normal[it].lastUse },
             labels = order.map { "$it|" + normal[it].title.take(120) },
+            groups = order.map { "$it|" + normal[it].tabGroup },
         )
     }
 

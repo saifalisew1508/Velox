@@ -20,3 +20,11 @@ internal fun restoredSlots(times: List<String>, count: Int): List<Int> {
     val original = (0 until count).toList()
     return if (slots.sorted() == original) slots else original
 }
+
+internal fun restoredGroup(entries: List<String>, index: Int, slot: Int): String {
+    val raw = entries.getOrNull(index) ?: return ""
+    return if (raw.startsWith("$slot|")) raw.substringAfter('|').trim().take(40) else ""
+}
+
+internal fun isInactiveTab(lastUse: Long, now: Long): Boolean =
+    lastUse > 0 && now - lastUse >= 14L * 24 * 60 * 60 * 1000

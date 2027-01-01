@@ -38,6 +38,7 @@ class GeckoTab(val session: GeckoSession, initial: String, val privateMode: Bool
     var waitingForBridge = false
     var generation = 0
     var lastUse = System.currentTimeMillis()
+    internal var tabGroup by mutableStateOf("")
     var loadProgress by mutableIntStateOf(100)
     var captureVersion by mutableIntStateOf(0)
     var snapshotSerial = 0L

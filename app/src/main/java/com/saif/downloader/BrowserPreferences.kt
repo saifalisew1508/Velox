@@ -33,7 +33,7 @@ private val searchTerms=mapOf(
     "Search" to "voice Google Lens clipboard autocomplete suggestions",
     "Homepage" to "wallpaper shortcuts continue opening screen",
     "Site settings" to "DRM persistent storage autoplay desktop cross-site cookies local network",
-    "Tabs" to "previews grid list inactive restore",
+    "Tabs" to "previews grid list inactive restore tab groups organize",
     "Private browsing" to "lock shortcut screenshots",
     "Page summaries" to "shake sensitivity highlights",
     "Translations" to "languages download exceptions",
@@ -359,6 +359,11 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                             settings.setFlag("previews",it)
                             if(!it)browser.clearPreviews()
                         }
+                        Text("Tab organization", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+                        toggle("Inactive tabs", "inactiveTabs", true)
+                        Text("Separate tabs not viewed in two weeks without closing them.", Modifier.padding(horizontal=16.dp))
+                        toggle("Tab groups", "tabGroups", true)
+                        Text("Name groups in the tab overview. Regular tab groups are saved with restored tabs.", Modifier.padding(horizontal=16.dp))
                         toggle("Privacy report in tab manager","tabReport",true)
                     }
                     "AI controls"->{

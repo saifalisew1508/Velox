@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TabOrderTest {
+    @Test fun restoredGroupsStayAssociatedWithTabSlots() {
+        val groups = listOf("2|Work", "0|", "1|Work")
+        assertEquals("Work", restoredGroup(groups,0,2))
+        assertEquals("", restoredGroup(groups,1,0))
+        assertEquals("", restoredGroup(groups,2,0))
+        assertEquals("", restoredGroup(emptyList(),0,0))
+        assertTrue(isInactiveTab(1L,1L+14L*86400000))
+        assertFalse(isInactiveTab(1L,14L*86400000))
+    }
     private val tabs = listOf("A", "private1", "B", "private2", "C")
 
     @Test fun movesBothWaysWithoutDisplacingPrivateSessions() {

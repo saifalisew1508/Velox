@@ -50,7 +50,7 @@ class AppSettings(context: Context) {
     }
     var restoreTabs:Boolean
         get()=flag("restore_tabs",true)
-        set(v){setFlag("restore_tabs",v);if(!v){save("tabs",emptyList());save("gecko_tabs",emptyList());save("gecko_labels",emptyList());save("gecko_times",emptyList())}}
+        set(v){setFlag("restore_tabs",v);if(!v){save("tabs",emptyList());save("gecko_tabs",emptyList());save("gecko_labels",emptyList());save("gecko_times",emptyList());save("gecko_groups",emptyList())}}
     fun linkMode()=choice("linkMode",if(flag("external_apps",false))"Always" else "Never")
     fun openingScreen()=choice("opening",if(flag("home_start",false))"Homepage" else "Last tab")
     fun toolEnabled(key:String)=!flag("blockTools",false) && flag(key,true)
@@ -126,7 +126,7 @@ class AppSettings(context: Context) {
             .putString("shortcuts", merged.shortcuts.joinToString("\n")).apply()
     }
     // Keep titles, positions and URLs from the same snapshot, including duplicate URLs.
-    internal fun saveTabSession(urls: List<String>, times: List<String>, labels: List<String>) {
+    internal fun saveTabSession(urls: List<String>, times: List<String>, labels: List<String>, groups: List<String>) {
         fun lines(values: List<String>) = values.joinToString("\n") {
             it.replace('\r', ' ').replace('\n', ' ')
         }
@@ -134,6 +134,7 @@ class AppSettings(context: Context) {
             .putString("gecko_tabs", lines(urls))
             .putString("gecko_times", lines(times))
             .putString("gecko_labels", lines(labels))
+            .putString("gecko_groups", lines(groups))
             .apply()
     }
 
