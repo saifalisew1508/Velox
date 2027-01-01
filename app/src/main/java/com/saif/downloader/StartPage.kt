@@ -170,6 +170,7 @@ internal fun StartPage(
                     else "You’re protected",
                 )
             }
+        if (!privateMode) HomeStories(browser, settings)
         if (!privateMode && settings.flag("continueTabs", false)) {
             val recent =
                 browser.tabs

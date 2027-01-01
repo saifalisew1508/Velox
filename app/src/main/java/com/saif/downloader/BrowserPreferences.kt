@@ -34,7 +34,7 @@ private val searchTerms=mapOf(
     "Passwords" to "saved logins password manager provider",
     "Autofill" to "credit card payment address excluded domains",
     "AI controls" to "listen to page speech voice",
-    "Homepage" to "wallpaper shortcuts continue opening screen",
+    "Homepage" to "wallpaper shortcuts continue opening screen stories rss feed",
     "Site settings" to "DRM persistent storage autoplay desktop cross-site cookies local network",
     "Tabs" to "previews grid list inactive restore tab groups organize",
     "Private browsing" to "lock shortcut screenshots",
@@ -465,6 +465,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         Text("After four hours away, start on Home. Last tab requires tab restore. Private startup takes priority.",Modifier.padding(16.dp))
                         toggle("Continue browsing","continueTabs")
                         toggle("Recently visited","home_history")
+                        StorySettings(settings)
                         toggle("Bookmarks","home_bookmarks")
                         toggle("Show site shortcuts","shortcuts_visible",true)
                         toggle("Privacy report","protection_button",true)
