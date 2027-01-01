@@ -18,10 +18,16 @@ const data = {
 assert.deepEqual(playerData('var ytInitialPlayerResponse = '+JSON.stringify(data)+'; more();'), data);
 assert.deepEqual(playerData("window['ytInitialPlayerResponse']="+JSON.stringify(data)),data);
 assert.equal(playerData('var ytInitialPlayerResponse = {bad'),null);
+assert.deepEqual(playerData('window.ytInitialPlayerResponse='+JSON.stringify(data)),data);
+assert.deepEqual(playerData(JSON.stringify({player_response:JSON.stringify(data)})),data);
+assert.deepEqual(playerData(JSON.stringify(data)),data);
+assert.equal(playerData('{"player_response":"invalid"}'),null);
 assert.equal(catalog(data,'wrong').length,0);
 assert.deepEqual(catalog(data,id).map(f=>f.url), [1,2,3,4,5,11,12].map(link));
 assert.equal(catalog({...data,playabilityStatus:{status:'LOGIN_REQUIRED'}},id).length,0);
 assert.equal(catalog({...data,videoDetails:{videoId:id,isLiveContent:true}},id).length,0);
+assert.equal(catalog({...data,streamingData:{formats:[{...item(1),url:link(1)+'&Range=1-2'}]}},id).length,0);
+assert.equal(catalog({...data,streamingData:{formats:Array.from({length:120},(_,i)=>item(i))}},id).length,96);
 data.streamingData.drmFamilies = ['test'];
 assert.equal(catalog(data,id).length,0);
 console.log('Format extraction, duplicate qualities, restrictions, origin and partial URL checks passed');

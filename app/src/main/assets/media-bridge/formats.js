@@ -2,8 +2,17 @@
 // JavaScript execution, external resolver, cookie access or signature handling.
 (() => {
   function playerData(text) {
-    const head = /(?:^|[;\s])(?:var\s+)?(?:window\[['"]ytInitialPlayerResponse['"]\]|ytInitialPlayerResponse)\s*=\s*(?=\{)/.exec(text);
-    if (!head) return null;
+    const head = /(?:^|[;\s])(?:var\s+)?(?:window\[['"]ytInitialPlayerResponse['"]\]|(?:window\.)?ytInitialPlayerResponse)\s*=\s*(?=\{)/.exec(text);
+    if (!head) {
+      // Some page layouts provide player metadata in an inert JSON script.
+      if (!text.trimStart().startsWith("{")) return null;
+      try {
+        const raw = JSON.parse(text);
+        const player = raw.ytInitialPlayerResponse || raw.playerResponse || raw.player_response ||
+          (raw.videoDetails && raw.playabilityStatus ? raw : null);
+        return typeof player === 'string' ? JSON.parse(player) : player;
+      } catch { return null; }
+    }
     const start = head.index + head[0].length;
     let quoted = false, depth = 0;
     for (let i = start; i < text.length; i++) {
@@ -24,7 +33,8 @@
     try {
       const u = new URL(raw);
       return u.protocol === 'https:' && u.hostname.endsWith('.googlevideo.com') &&
-        !u.username && !u.password && !u.port && !u.hash && !u.searchParams.has('range');
+        !u.username && !u.password && !u.port && !u.hash &&
+        !Array.from(u.searchParams.keys()).some(k => k.toLowerCase() === 'range');
     } catch { return false; }
   }
 
@@ -62,21 +72,22 @@
 
   if (typeof document === 'undefined') { module.exports = {playerData, catalog}; return; }
   if (window !== window.top) return;
-  let sent = '', timers = [];
+  let sent = '', timers = [], revision = 0;
   function refresh() {
     timers.forEach(clearTimeout);
+    const scanRevision = ++revision;
     const current = new URL(location.href);
     const id = current.pathname === '/watch' ? current.searchParams.get('v')
       : current.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]{11})/)?.[1];
     if (!id || !/^[\w-]{11}$/.test(id)) { sent = ''; return; }
     if (sent === current.href) return;
     const scan = async () => {
-      if (location.href !== current.href || sent === current.href) return;
+      if (revision !== scanRevision || location.href !== current.href || sent === current.href) return;
       let budget = 5000000;
       for (const script of document.querySelectorAll('script:not([src])')) {
         const text = script.textContent;
-        if (!text || !text.includes('ytInitialPlayerResponse') || !text.includes(id)) continue;
-        if (text.length > budget) break;
+        if (!text || text.length > budget || !text.includes(id) ||
+            !(text.includes('ytInitialPlayerResponse') || text.includes('streamingData'))) continue;
         budget -= text.length;
         const player = playerData(text);
         if (player?.videoDetails?.videoId !== id) continue;
@@ -87,7 +98,7 @@
             videoId:id, formats, title:String(player.videoDetails.title || '').slice(0,160),
             agent:navigator.userAgent.slice(0,500)
           });
-          if (accepted && location.href === current.href) sent = current.href;
+          if (accepted && revision === scanRevision && location.href === current.href) sent = current.href;
         } catch {}
         break;
       }
@@ -95,6 +106,8 @@
     timers = [0, 650, 2200, 5000].map(ms => setTimeout(scan, ms));
   }
   document.addEventListener('yt-navigate-finish', refresh);
+  window.addEventListener('pagehide', () => { timers.forEach(clearTimeout); revision++; sent = ''; });
   window.addEventListener('pageshow', refresh);
+  window.addEventListener('popstate', refresh);
   refresh();
 })();

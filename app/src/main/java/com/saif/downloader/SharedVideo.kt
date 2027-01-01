@@ -14,7 +14,7 @@ internal fun isYouTubePage(url: String): Boolean {
 
 internal fun youtubeId(url: String): String? {
     if (!isYouTubePage(url)) return null
-    val uri = URI(url)
+    val uri = URI(url.trim())
     val parts = uri.rawPath.trim('/').split('/')
     val id = when {
         uri.host.lowercase() in shortHosts -> parts.singleOrNull()
@@ -44,6 +44,10 @@ internal data class VideoFormat(
 ) {
     val audio get() = mime.startsWith("audio/")
     val manifest get() = mime.startsWith("application/")
+    val audioLabel get() = listOf(
+        language, container.uppercase(), codec,
+        if (bitrate > 0) "${bitrate / 1000} kbps" else ""
+    ).filter { it.isNotBlank() }.joinToString(" · ")
     val container get() = when (mime) {
         "audio/mp4" -> "m4a"
         "video/3gpp" -> "3gp"
@@ -60,6 +64,10 @@ internal data class VideoFormat(
         .firstOrNull { it.startsWith("expire=") }?.substringAfter('=')?.toLongOrNull()
         ?.let { it <= now } == true
 }
+
+internal fun VideoFormat.partners(rows: List<VideoFormat>): List<VideoFormat> =
+    rows.filter { compatible(it) }
+        .sortedWith(compareByDescending<VideoFormat> { it.primary }.thenByDescending { it.bitrate })
 
 internal data class VideoCatalog(
     val id: String, val title: String, val agent: String, val rows: List<VideoFormat>,

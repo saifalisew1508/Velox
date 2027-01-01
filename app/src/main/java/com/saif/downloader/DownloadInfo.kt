@@ -20,8 +20,9 @@ fun kindOf(name: String, mime: String?): MediaKind {
     val type = mime.orEmpty().lowercase(Locale.ROOT)
     val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
     return when {
+        type.startsWith("audio/") -> MediaKind.AUDIO
         type.startsWith("video/") || ext in setOf("mp4", "mkv", "webm", "mov", "avi", "3gp", "flv", "asf", "wmv", "ogv", "ts") -> MediaKind.VIDEO
-        type.startsWith("audio/") || ext in setOf("mp3", "aac", "wav", "m4a", "flac", "ogg") -> MediaKind.AUDIO
+        ext in setOf("mp3", "aac", "wav", "m4a", "flac", "ogg") -> MediaKind.AUDIO
         type.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "svg") -> MediaKind.IMAGE
         type.startsWith("text/") || ext in setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "epub") -> MediaKind.DOCUMENT
         else -> MediaKind.OTHER
@@ -41,7 +42,7 @@ internal fun responseFileName(current:String,mime:String,url:String,disposition:
         attachmentName(url,disposition,mime) else current
     val extension=when(mime.lowercase(Locale.ROOT)){
         "video/mp4"->"mp4"
-        "video/webm"->"webm"
+        "video/webm","audio/webm"->"webm"
         "video/quicktime"->"mov"
         "video/x-matroska"->"mkv"
         "audio/mp4"->"m4a"

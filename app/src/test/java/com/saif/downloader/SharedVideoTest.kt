@@ -14,6 +14,7 @@ class SharedVideoTest {
             assertEquals(watch, sharedVideoPage(url))
             assertTrue(socialPage(url))
         }
+        assertEquals(watch, sharedVideoPage("  $watch  "))
         assertEquals(watch, sharedVideoPage(sharedWebUrl("Title\nhttps://youtu.be/$id.")!!))
         listOf("https://youtu.be.evil.org/$id","https://youtube.com@evil.org/watch?v=$id",
             "$watch&v=$id", "https://youtube.com/playlist?list=$id", "https://youtu.be/short",
@@ -35,5 +36,11 @@ class SharedVideoTest {
         assertTrue(rows.first().compatible(rows.last()))
         assertFalse(rows.first().expired(122))
         assertTrue(rows.first().expired(123))
+        val defaultAudio = rows.last().copy(primary=true, bitrate=64000)
+        val other = rows.last().copy(bitrate=128000)
+        val webm = other.copy(mime="audio/webm")
+        assertEquals(listOf(defaultAudio,other), rows.first().partners(listOf(other,defaultAudio,webm)))
+        assertEquals(listOf(webm), rows.first().copy(mime="video/webm").partners(listOf(other,webm)))
+        assertEquals(MediaKind.AUDIO, kindOf("sound.webm","audio/webm"))
     }
 }

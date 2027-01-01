@@ -41,7 +41,7 @@ class GeckoTab(val session: GeckoSession, initial: String, val privateMode: Bool
     var desktop by mutableStateOf(false)
     var previewImage by mutableStateOf<android.graphics.Bitmap?>(null)
     var waitingForBridge = false
-    var generation = 0
+    var generation by mutableIntStateOf(0)
     var lastUse = System.currentTimeMillis()
     internal var tabGroup by mutableStateOf("")
     var loadProgress by mutableIntStateOf(100)

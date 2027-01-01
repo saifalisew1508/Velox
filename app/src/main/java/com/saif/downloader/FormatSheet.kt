@@ -12,6 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -35,7 +37,7 @@ internal fun FormatSheet(
             timeout = true
         }
     }
-    fun download(row: VideoFormat, audio: VideoFormat? = null) {
+    fun download(row: VideoFormat, audio: VideoFormat? = null, variant: MediaVariant? = null) {
         if (data == null || data !== tab.videoCatalog || browser.current !== tab ||
             youtubeId(tab.url) != requestedId || (audio != null && !row.compatible(audio))) return
         val now = System.currentTimeMillis() / 1000
@@ -47,9 +49,12 @@ internal fun FormatSheet(
             directPair = audio != null, privateMode = tab.privateMode,
             webmPair = audio != null && row.mime == "video/webm")
         val quality = row.quality.ifBlank { if (row.bitrate > 0) "${row.bitrate / 1000}k" else "" }
-        val name = safeFileName(data.title.take(110) + " " + quality)
+        val name = safeFileName(data.title.take(100) + " " + (variant?.label ?: quality) +
+            (audio?.language ?: row.language).take(24).let { if (it.isBlank()) "" else " $it" })
         close()
-        if (row.manifest || audio != null) stream(row.url, name, request)
+        if (row.manifest) stream(variant?.url ?: row.url, name,
+            request.copy(audioTrack = variant?.audioUrl, dashKey = variant?.dashKey))
+        else if (audio != null) stream(row.url, name, request)
         else file(MediaLinkResult(row.url, if (row.audio) "Audio" else "Video",
             title = "$name.${row.container}", mime = row.mime, request = request))
     }
@@ -66,7 +71,7 @@ internal fun FormatSheet(
                     TextButton(onClick = { timeout = false; browser.navigate(sharedVideoPage("https://youtu.be/$requestedId")) }) { Text("Retry") }
                 }
             } else {
-                val audioRows = data.rows.filter { it.audio }
+                val audioRows = remember(data) { data.rows.filter { it.audio } }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("All", "Video", "Audio").forEach { label ->
                         FilterChip(category == label, { category = label; expanded = -1 }, { Text(label) })
@@ -82,10 +87,11 @@ internal fun FormatSheet(
                 val shown = data.rows.filter { category == "All" || (category == "Audio") == it.audio }
                 if (shown.isEmpty()) Text("No $category formats available", Modifier.padding(16.dp))
                 LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(bottom = 16.dp)) {
-                    items(shown) { row ->
-                        val partner = audioRows.firstOrNull { row.compatible(it) && it.primary }
-                            ?: audioRows.firstOrNull { row.compatible(it) }
+                    items(shown, key = { data.rows.indexOf(it) }) { row ->
                         val index = data.rows.indexOf(row)
+                        val partners = remember(row, audioRows) { row.partners(audioRows) }
+                        var audioIndex by remember(row, partners) { mutableIntStateOf(0) }
+                        val partner = partners.getOrNull(audioIndex)
                         val quality = row.quality.ifBlank { if (row.height > 0) "${row.height}p" else "" }
                         val kind = when {
                             row.manifest -> "Playlist"
@@ -102,12 +108,30 @@ internal fun FormatSheet(
                                 if (row.bytes > 0) Formatter.formatShortFileSize(context, row.bytes) else "")
                                 .filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                             if (partner != null) {
-                                Button(onClick = { download(row, partner) }) {
-                                    Text("Download with audio" + partner.language.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty())
+                                if (partners.size > 1) {
+                                    var choosing by remember { mutableStateOf(false) }
+                                    Box {
+                                        TextButton(onClick = { choosing = true }) {
+                                            Text("Audio · " + partner.audioLabel + " ▾")
+                                        }
+                                        DropdownMenu(choosing, { choosing = false }, Modifier.heightIn(max = 280.dp)) {
+                                            partners.forEachIndexed { number, track ->
+                                                DropdownMenuItem(text = { Text(track.audioLabel) }, onClick = {
+                                                    audioIndex = number
+                                                    choosing = false
+                                                })
+                                            }
+                                        }
+                                    }
                                 }
+                                Button(onClick = { download(row, partner) }) { Text("Download with audio") }
+                            }
+                            if (row.manifest) {
+                                PlaylistFormats(row, MediaRequestContext(publicOrigin(tab.url), data.agent,
+                                    privateMode = tab.privateMode)) { download(row, variant = it) }
                             }
                             Row {
-                                TextButton(onClick = { download(row) }) {
+                                if (!row.manifest) TextButton(onClick = { download(row) }) {
                                     Text(if (row.adaptive && !row.audio) "Video only" else "Download")
                                 }
                                 if (!tab.privateMode) TextButton(onClick = { expanded = if (expanded == index) -1 else index }) {
@@ -121,6 +145,50 @@ internal fun FormatSheet(
                             }
                         }
                         HorizontalDivider()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistFormats(row: VideoFormat, request: MediaRequestContext, choose: (MediaVariant?) -> Unit) {
+    var loading by remember(row) { mutableStateOf(false) }
+    var result by remember(row) { mutableStateOf<MediaLinkResult?>(null) }
+    LaunchedEffect(row, loading) {
+        if (loading) {
+            result = withContext(Dispatchers.IO) {
+                MediaProbe.enrich(MediaLinkResult(row.url, row.container, request = request))
+            }
+            loading = false
+        }
+    }
+    val info = result
+    when {
+        loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        info == null -> TextButton(onClick = { loading = true }) { Text("Show playlist qualities") }
+        info.isProtected || info.live -> Text("Protected or live playlists cannot be saved.")
+        !info.verified || info.kind != row.container -> {
+            Text(info.failure ?: "No valid playlist was found.")
+            TextButton(onClick = { loading = true }) { Text("Try again") }
+        }
+        info.variants.isEmpty() && info.kind == "HLS" ->
+            TextButton(onClick = { choose(null) }) { Text("Download playlist") }
+        info.variants.isEmpty() -> Text("No supported video representations.")
+        else -> {
+            var expanded by remember { mutableStateOf(true) }
+            Box {
+                TextButton(onClick = { expanded = true }) { Text("Choose video quality ▾") }
+                DropdownMenu(expanded, { expanded = false }, Modifier.heightIn(max = 300.dp)) {
+                    info.variants.forEach { variant ->
+                        val rate = variant.bandwidth?.let { " · ${it / 1000} kbps" }.orEmpty()
+                        DropdownMenuItem(
+                            text = { Text(variant.label + rate + if (variant.audioMissing) " · Missing audio" else "") },
+                            enabled = !variant.audioMissing &&
+                                (if (info.kind == "DASH") variant.dashKey != null else variant.url != null),
+                            onClick = { expanded = false; choose(variant) }
+                        )
                     }
                 }
             }
