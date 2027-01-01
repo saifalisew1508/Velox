@@ -7,6 +7,7 @@ import org.json.JSONObject
 import org.mozilla.geckoview.*
 
 internal fun socialPage(url: String): Boolean {
+    if (isYouTubePage(url)) return true
     val host = validatedUrl(url)?.let { java.net.URI(it).host.lowercase() } ?: return false
     return listOf(
             "instagram.com",

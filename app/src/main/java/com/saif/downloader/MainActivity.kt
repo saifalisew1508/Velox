@@ -57,6 +57,11 @@ class MainActivity : ComponentActivity() {
     private val transfersFlow=MutableStateFlow<List<Transfer>>(emptyList())
     private val requests=Channel<Unit>(Channel.CONFLATED)
 
+    private var formatRequest: String? = null
+    private fun openSharedPage(url: String) {
+        formatRequest = youtubeId(url)
+        externalPage = sharedVideoPage(url)
+    }
     private var externalPage by mutableStateOf("")
     private var privateShortcut by mutableStateOf(false)
     private var locked by mutableStateOf(false)
@@ -129,8 +134,11 @@ class MainActivity : ComponentActivity() {
                     val privateLink=b.current.privateMode||settings.flag("privateLinks",false)
                     if(b.tabs.count{it.privateMode==privateLink}<20){
                         b.newTab(externalPage,privateMode=privateLink)
-                        if(socialPage(externalPage))Toast.makeText(this@MainActivity,"Play the post, then tap the download arrow to see available media", Toast.LENGTH_LONG).show()
+                        val id = formatRequest
+                        if (id != null && id == youtubeId(externalPage)) b.current.requestedVideo = id
+                        else if(socialPage(externalPage))Toast.makeText(this@MainActivity,"Play the post, then tap the download arrow to see available media", Toast.LENGTH_LONG).show()
                     }else android.widget.Toast.makeText(this@MainActivity,"Close a tab before opening another link", android.widget.Toast.LENGTH_LONG).show()
+                    formatRequest = null
                     externalPage=""
                 }
             }
@@ -250,7 +258,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(incoming,locked) {
                 if(locked)return@LaunchedEffect
                 if(incoming.isNotBlank()){
-                    if(socialPage(incoming))externalPage=incoming
+                    if(socialPage(incoming))openSharedPage(incoming)
                     else {pendingDownload=incoming;page="Downloads"}
                     incoming=""
                 }
@@ -335,9 +343,9 @@ class MainActivity : ComponentActivity() {
         try {
             if (intent == null) return
             when (intent.action) {
-                Intent.ACTION_VIEW -> externalWebUrl(intent.dataString)?.let { externalPage = it }
+                Intent.ACTION_VIEW -> externalWebUrl(intent.dataString)?.let { formatRequest = null; externalPage = it }
                 Intent.ACTION_SEND -> if (intent.type?.substringBefore(';')?.trim().equals("text/plain", true)) {
-                    val text = runCatching { intent.getStringExtra(Intent.EXTRA_TEXT) }.getOrNull()
+                    val text = runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() }.getOrNull()
                     sharedWebUrl(text)?.let { incoming = it }
                 }
                 PRIVATE_SHORTCUT -> if (intent.data == null) privateShortcut = true
@@ -404,7 +412,7 @@ class MainActivity : ComponentActivity() {
         fun submit(value: String, clear: Boolean, streamTitle: String?) {
             if (submitting) return
             if(socialPage(value.trim())){
-                externalPage=value.trim();url="";showNew=false;return
+                openSharedPage(value.trim());url="";showNew=false;return
             }
             if(streamTitle==null&&mediaSuffix(value) !in setOf("m3u8","mpd")&&offerManager(value))return
             submitting = true

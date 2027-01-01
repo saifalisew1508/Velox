@@ -71,6 +71,14 @@ fun GeckoBrowserPanel(
         }
         detail = "Media"
     }
+    var formatId by remember(tab) { mutableStateOf<String?>(null) }
+    LaunchedEffect(tab, tab.requestedVideo) {
+        val request = tab.requestedVideo ?: return@LaunchedEffect
+        tab.requestedVideo = null
+        overview.targetState = false
+        detail = ""
+        formatId = request
+    }
     val slots = tab.slots
     val secondsNow = tab.playerSeconds
     val sources =
@@ -208,7 +216,10 @@ fun GeckoBrowserPanel(
             "Downloads",
             "Files" -> onPage(action)
             "Legacy browser" -> onLegacy()
-            "Find media" -> find()
+            "Find media" -> {
+                val id = youtubeId(tab.url)
+                if (id != null) formatId = id else find()
+            }
             "Tabs" -> Unit
             else -> detail = action
         }
@@ -309,6 +320,9 @@ fun GeckoBrowserPanel(
                 }
             }
         }
+    formatId?.let { id ->
+        FormatSheet(browser, id, { formatId = null }, onVerifiedDownload, onStream)
+    }
     if (dialog == "Media")
         ModalBottomSheet(
             onDismissRequest = { detail = "" },

@@ -1,0 +1,39 @@
+package com.saif.downloader
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class SharedVideoTest {
+    private val id = "example_123"
+    private val watch = "https://www.youtube.com/watch?v=$id"
+    @Test fun normalizeShareTargets() {
+        for (url in listOf(watch, "https://youtu.be/$id?si=abc", "https://m.youtube.com/shorts/$id",
+            "https://music.youtube.com/watch?list=123&v=$id", "https://youtube.com/embed/$id")) {
+            assertEquals(watch, sharedVideoPage(url))
+            assertTrue(socialPage(url))
+        }
+        assertEquals(watch, sharedVideoPage(sharedWebUrl("Title\nhttps://youtu.be/$id.")!!))
+        listOf("https://youtu.be.evil.org/$id","https://youtube.com@evil.org/watch?v=$id",
+            "$watch&v=$id", "https://youtube.com/playlist?list=$id", "https://youtu.be/short",
+            "https://youtu.be:8888/$id").forEach { assertNull(youtubeId(it)) }
+    }
+    @Test fun requireCurrentTopLevelAndGoogleVideoOrigin() {
+        fun row(url: String, mime: String) = JSONObject().put("url",url).put("mime",mime).put("adaptive",true)
+        val url = "https://a.googlevideo.com/videoplayback?expire=123"
+        val message = JSONObject().put("videoId",id).put("formats",JSONArray()
+            .put(row(url, "video/mp4")).put(row(url, "video/mp4"))
+            .put(row(url+"&itag=2","audio/mp4")).put(row(url+"&range=0-1","video/webm"))
+            .put(row("https://googlevideo.com.invalid/path","video/mp4")))
+        assertTrue(acceptsBridgeMessage(message,watch,watch,true))
+        assertFalse(acceptsBridgeMessage(message,watch,watch,false))
+        assertFalse(acceptsBridgeMessage(message,watch,"https://another.test/",true))
+        assertNull(parseVideoCatalog("https://www.youtube.com/watch?v=wrong_id123",message))
+        val rows = parseVideoCatalog(watch,message)!!.rows
+        assertEquals(2,rows.size)
+        assertTrue(rows.first().compatible(rows.last()))
+        assertFalse(rows.first().expired(122))
+        assertTrue(rows.first().expired(123))
+    }
+}
