@@ -18,6 +18,24 @@ internal fun searchInputFlags(input:Int,options:Int,compatibility:Boolean):Int{
 }
 
 internal class PageInput(context:Context):GeckoView(context){
+    var formPreferences = FormPreferences()
+    private var offeredSession: org.mozilla.geckoview.Autofill.Session? = null
+
+    override fun onProvideAutofillVirtualStructure(structure: android.view.ViewStructure, flags: Int) {
+        offeredSession = null
+        if (!getAutofillEnabled()) return
+        val current = session?.autofillSession ?: return
+        if (!formPreferences.allows(current.root)) return
+        super.onProvideAutofillVirtualStructure(structure, flags)
+        offeredSession = current
+    }
+
+    override fun autofill(values: android.util.SparseArray<android.view.autofill.AutofillValue>) {
+        val offered = offeredSession ?: return
+        if (getAutofillEnabled() && session?.autofillSession === offered && formPreferences.allows(offered.root))
+            super.autofill(values)
+    }
+
     var compatibleSearch=true
     var privateTab=false
     var leaveToolbar:()->Unit={}
@@ -28,6 +46,7 @@ internal class PageInput(context:Context):GeckoView(context){
     }
 
     fun beforeSwitch(){
+        offeredSession = null
         if(isFocused)clearFocus()
         rebind=true
     }

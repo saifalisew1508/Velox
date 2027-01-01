@@ -80,6 +80,11 @@ internal fun BoxScope.BrowserViewport(
             v.leaveToolbar = { if (editing) focus.clearFocus(force = true) }
             v.compatibleSearch = settings.flag("searchIme", true)
             v.privateTab = tab.privateMode
+            v.formPreferences = FormPreferences(
+                passwords = settings.flag("fillLogins", true),
+                addresses = settings.flag("fillAddresses", true),
+                cards = settings.flag("fillCards", true)
+            )
             if (v.session !== tab.session) {
                 v.beforeSwitch()
                 v.releaseSession()

@@ -210,7 +210,7 @@ fun GeckoBrowserPanel(
                 onSettings()
             }
             "Passwords" -> {
-                browser.startSection = "Passwords and Autofill"
+                browser.startSection = "Passwords"
                 onSettings()
             }
             "Quit" -> onQuit()

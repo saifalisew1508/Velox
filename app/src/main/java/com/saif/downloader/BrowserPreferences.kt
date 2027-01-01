@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val groups=linkedMapOf(
-    "General" to listOf("Search","Tabs","Homepage","Customize","Passwords and Autofill","Accessibility","Language","Translations","Page summaries","AI controls","Set as default browser"),
+    "General" to listOf("Search","Tabs","Homepage","Customize","Passwords","Autofill","Accessibility","Language","Translations","Page summaries","AI controls","Set as default browser"),
     "Privacy and security" to listOf("Private browsing","HTTPS-Only Mode","DNS over HTTPS","Network","Ad blocking",
         "Enhanced Tracking Protection","Site settings","Cache","Delete browsing data","Delete browsing data on quit","Notifications","Data collection"),
     "Advanced" to listOf("Extensions","Open links in apps","Download Settings","Backup and restore","Browser engine","Browser Labs","Remote updates","Remote debugging via USB","Local Network Access / Nearby Devices"),
@@ -30,7 +30,10 @@ private val groups=linkedMapOf(
 )
 private val searchTerms=mapOf(
     "Customize" to "theme dark night light glass toolbar gestures address bar app icon",
-    "Search" to "voice Google Lens clipboard autocomplete suggestions",
+    "Search" to "voice Google Lens clipboard autocomplete suggestions YouTube Reddit",
+    "Passwords" to "saved logins password manager provider",
+    "Autofill" to "credit card payment address excluded domains",
+    "AI controls" to "listen to page speech voice",
     "Homepage" to "wallpaper shortcuts continue opening screen",
     "Site settings" to "DRM persistent storage autoplay desktop cross-site cookies local network",
     "Tabs" to "previews grid list inactive restore tab groups organize",
@@ -107,7 +110,8 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
         "Browser Labs"->"Website isolation, preloading and media checks"
         "Remote updates"->"Release checks and ad filter downloads"
         "Browser engine"->if(settings.geckoEnabled)"GeckoView" else "Android WebView"
-        "Passwords and Autofill"->"Android provider and site exceptions"
+        "Passwords"->"Login forms and Android password manager"
+        "Autofill"->"Addresses, payment cards and exceptions"
         "Accessibility"->"Text size and website zoom"
         "Translations"->"Language and translation tools"
         "Page summaries"->"On-device highlights and gestures"
@@ -324,30 +328,42 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         Text("This is how text will look on websites.",Modifier.padding(18.dp),fontSize=(if(auto)16f else scale*.16f).sp)
                         toggle("Zoom on all websites","forceZoom"){settings.setFlag("forceZoom",it);browser.applyPreferences()}
                     }
-                    "Passwords and Autofill"->{
-                        Text("Android handles filling and saving passwords, addresses and payment methods. Your provider decides what it supports and syncs. Velox stores no copies.",Modifier.padding(18.dp))
-                        toggle("Use Android Autofill in GeckoView","autofill",true)
-                        toggle("Allow Autofill in private tabs","privateFill")
+                    "Passwords","Autofill"->{
+                        val passwords=section=="Passwords"
                         val manager=context.getSystemService(android.view.autofill.AutofillManager::class.java)
-                        var active by remember{mutableStateOf(manager.isEnabled)}
+                        var active by remember{mutableStateOf(manager?.isEnabled==true)}
                         androidx.lifecycle.compose.LifecycleResumeEffect(context){
-                            active=manager.isEnabled
+                            active=manager?.isEnabled==true
                             onPauseOrDispose{}
                         }
-                        Option("Manage Android provider",
+                        if(passwords){
+                            toggle("Allow Autofill on login forms","fillLogins",true)
+                            Text("Android's password provider handles saving, prompting and using logins across apps. Passwords are not stored in Velox.",Modifier.padding(16.dp))
+                        }else{
+                            toggle("Use Android Autofill in GeckoView","autofill",true)
+                            toggle("Allow Autofill in private tabs","privateFill")
+                            toggle("Allow address and contact forms","fillAddresses",true)
+                            toggle("Allow payment card forms","fillCards",true)
+                        }
+                        Option(if(passwords)"Android password manager" else "Manage Android Autofill provider",
                             if(active)"Android Autofill is active" else "Choose a provider in Android settings"){
                             val actions=listOf("android.settings.CREDENTIAL_PROVIDER","android.settings.AUTOFILL_SETTINGS",Settings.ACTION_SECURITY_SETTINGS)
                             actions.firstOrNull{action->runCatching{context.startActivity(Intent(action))}.isSuccess}
                         }
+                        Text("If a category is off, Velox also skips mixed forms containing it and unidentified fields. The Android provider manages saved values.",Modifier.padding(16.dp))
+                        if(passwords)Option("Autofill and site exceptions","Manage private tabs and blocked domains"){nested("Autofill")}
+                        else {
                         Text("Never autofill these sites",Modifier.padding(18.dp))
                         var hosts by remember{mutableStateOf(settings.values("excludedFill"))}
                         var host by remember{mutableStateOf("")}
                         OutlinedTextField(host,{host=it},Modifier.padding(horizontal=18.dp),singleLine=true,label={Text("Domain, e.g. example.com")})
                         TextButton(onClick={
-                            val domain=Uri.parse("https://"+host.trim().lowercase().removePrefix("https://").removePrefix("http://")).host.orEmpty()
+                            val address=host.trim().lowercase().removePrefix("https://").removePrefix("http://")
+                            val domain=externalWebUrl("https://"+address)?.let{Uri.parse(it).host}.orEmpty()
                             if(domain.isNotEmpty()){hosts=(listOf(domain)+hosts).distinct().take(100);settings.save("excludedFill",hosts);host=""}
                         }){Text("Add exception")}
                         hosts.forEach{h->Option(h,"Tap to remove"){hosts=hosts-h;settings.save("excludedFill",hosts)}}
+                        }
                     }
                     "Tabs"->{
                         Text("Tab view",Modifier.padding(18.dp))
