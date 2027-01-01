@@ -442,7 +442,27 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         toggle("Allow screenshots when unlocked","privateScreens")
                         Option("Open private tab","Private tabs are excluded from saved tabs and history"){browser.newTab(privateMode=true);exit()}
                     }
-                    "HTTPS-Only Mode"->options("https",listOf("Off","Private tabs","All tabs"),DEFAULT_HTTPS_MODE)
+                    "HTTPS-Only Mode"->{
+                        var mode by remember{mutableStateOf(settings.httpsMode)}
+                        fun select(value:String){
+                            if(value!="Off")settings.choose("lastHttps",value)
+                            mode=value
+                            settings.choose("https",value)
+                            browser.applyPreferences()
+                        }
+                        Row(Modifier.settingsCapsule().padding(16.dp),verticalAlignment=Alignment.CenterVertically){
+                            Text("HTTPS-Only Mode",Modifier.weight(1f))
+                            Switch(mode!="Off",{select(if(it)settings.choice("lastHttps",DEFAULT_HTTPS_MODE) else "Off")})
+                        }
+                        Text("Upgrade website connections to HTTPS and warn when a secure connection is unavailable.",Modifier.padding(16.dp))
+                        if(mode!="Off")listOf("All tabs","Private tabs").forEach{value->
+                            Row(Modifier.settingsCapsule().clickable{select(value)}.padding(16.dp),verticalAlignment=Alignment.CenterVertically){
+                                RadioButton(mode==value,null)
+                                Text(value,Modifier.padding(start=14.dp))
+                            }
+                        }
+                    }
+                    "Tracking exceptions"->SiteExceptions(browser,trackingOnly=true)
                     "Enhanced Tracking Protection"->{
                         var mode by remember{mutableStateOf(settings.choice("protection","Standard"))}
                         fun select(value:String){
@@ -469,10 +489,33 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                                 trackerTypes.keys.forEach{name->
                                     toggle(name,"block_$name",true){settings.setFlag("block_$name",it);browser.applyPreferences()}
                                 }
-                                toggle("Isolate cross-site cookies","isolate",true){settings.setFlag("isolate",it);browser.applyCookies()}
+                                toggle("Block redirect trackers","redirectProtection"){
+                                    settings.setFlag("redirectProtection",it)
+                                    browser.applyPreferences()
+                                }
+                                Text("Gecko can clear site data from redirect trackers. This may sign you out of some sites.",Modifier.padding(16.dp))
+                                var major by remember{mutableStateOf(settings.flag("fixMajor",true))}
+                                toggle("Fix major site issues","fixMajor",true){
+                                    major=it
+                                    settings.setFlag("fixMajor",it)
+                                    browser.applyPreferences()
+                                }
+                                if(major)toggle("Fix minor site issues","fixMinor",true){
+                                    settings.setFlag("fixMinor",it)
+                                    browser.applyPreferences()
+                                }
+                                Text("Allow selected resources to keep sites working. This can reduce protection.",Modifier.padding(16.dp))
+                                Text("Cookies",Modifier.padding(16.dp),style=MaterialTheme.typography.titleMedium)
+                                if(settings.cookies) options("cookiePolicy",listOf(
+                                    "Isolate cross-site cookies","Block tracker cookies",
+                                    "Block cookies from unvisited sites","Block all third-party cookies",
+                                    "Block all cookies","Allow all cookies"
+                                ),settings.defaultCookiePolicy())
+                                else Text("All cookies are disabled in Site settings.",Modifier.padding(16.dp))
                             }
                         }
-                        toggle("Fingerprinting protection","fingerprint",true){settings.setFlag("fingerprint",it);browser.applyPreferences()}
+                        Option("Exceptions","Sites with protection disabled"){nested("Tracking exceptions")}
+                        toggle("Fingerprinting protection in normal tabs","fingerprint",true){settings.setFlag("fingerprint",it);browser.applyPreferences()}
                         toggle("Tell websites not to share or sell data","gpc"){settings.setFlag("gpc",it);browser.applyPreferences()}
                         Text("Reload open pages to apply changes. Extensions can also block content.",Modifier.padding(16.dp))
                     }

@@ -134,6 +134,10 @@ internal fun GeckoBrowser.bindSessionDelegates(
                     tab.cache.clear()
                     tab.generation++
                 }
+                tab.trackingPermission = perms.firstOrNull {
+                    it.permission == GeckoSession.PermissionDelegate.PERMISSION_TRACKING &&
+                        it.privateMode == tab.privateMode
+                }
                 tab.url = next
                 if (next.isBlank()) return
                 if (!privateMode && settings.recordVisit(next))

@@ -229,7 +229,27 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
         }
         applyAppearance()
         val protection = settings.choice("protection", "Standard")
-        runtime.settings.contentBlocking.setAntiTracking(
+        val blocking = runtime.settings.contentBlocking
+        val custom = protection == "Custom"
+        val strict = protection == "Strict"
+        blocking.setEnhancedTrackingProtectionLevel(
+            when (protection) {
+                "Off" -> ContentBlocking.EtpLevel.NONE
+                "Strict" -> ContentBlocking.EtpLevel.STRICT
+                else -> ContentBlocking.EtpLevel.DEFAULT
+            }
+        )
+        val major = !strict && (!custom || settings.flag("fixMajor", true))
+        blocking.setAllowListBaselineTrackingProtection(major)
+        blocking.setAllowListConvenienceTrackingProtection(
+            major && (!custom || settings.flag("fixMinor", true))
+        )
+        blocking.setBounceTrackingProtectionMode(
+            if (custom && settings.flag("redirectProtection", false))
+                ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_ENABLED
+            else ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_DISABLED
+        )
+        blocking.setAntiTracking(
             when (protection) {
                 "Off" -> ContentBlocking.AntiTracking.NONE
                 "Strict" -> ContentBlocking.AntiTracking.STRICT
@@ -271,8 +291,15 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
                 !settings.cookies -> ContentBlocking.CookieBehavior.ACCEPT_NONE
                 settings.choice("protection", "Standard") == "Off" ->
                     ContentBlocking.CookieBehavior.ACCEPT_ALL
-                settings.choice("protection", "Standard") == "Custom" &&
-                    !settings.flag("isolate", true) -> ContentBlocking.CookieBehavior.ACCEPT_ALL
+                settings.choice("protection", "Standard") == "Custom" ->
+                    when (settings.choice("cookiePolicy", settings.defaultCookiePolicy())) {
+                        "Block all cookies" -> ContentBlocking.CookieBehavior.ACCEPT_NONE
+                        "Block all third-party cookies" -> ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY
+                        "Block cookies from unvisited sites" -> ContentBlocking.CookieBehavior.ACCEPT_VISITED
+                        "Block tracker cookies" -> ContentBlocking.CookieBehavior.ACCEPT_NON_TRACKERS
+                        "Allow all cookies" -> ContentBlocking.CookieBehavior.ACCEPT_ALL
+                        else -> ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS
+                    }
                 else -> ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS
             }
         runtime.settings.contentBlocking.setCookieBehavior(mode)

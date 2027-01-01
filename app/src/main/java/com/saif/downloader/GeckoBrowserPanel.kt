@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission as SitePermission
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -278,6 +279,22 @@ fun GeckoBrowserPanel(
                 Text("HTTPS-Only Mode · " + settings.httpsMode)
                 Text("Secure DNS · " + settings.dnsLevel())
                 if (tab.url.isNotBlank()) {
+                    val permission = tab.trackingPermission
+                    if (permission != null && settings.choice("protection", "Standard") != "Off") {
+                        val excluded = permission.value == SitePermission.VALUE_ALLOW
+                        TextButton(onClick = {
+                            if (browser.current === tab && tab.trackingPermission === permission) {
+                                browser.runtime.storageController.setPermission(
+                                    permission,
+                                    if (excluded) SitePermission.VALUE_DENY else SitePermission.VALUE_ALLOW
+                                )
+                                detail = ""
+                                browser.reload()
+                            }
+                        }) {
+                            Text(if (excluded) "Enable protection for this site" else "Disable protection for this site")
+                        }
+                    }
                     var report by remember(tab, tab.url) { mutableStateOf("Reading blocking log…") }
                     LaunchedEffect(tab, tab.url) {
                         browser.runtime.contentBlockingController

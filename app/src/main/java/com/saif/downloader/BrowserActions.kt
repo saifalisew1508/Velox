@@ -85,7 +85,7 @@ internal fun LanguagePicker(settings:AppSettings,browser:GeckoBrowser){
 }
 
 @Composable
-internal fun SiteExceptions(browser:GeckoBrowser){
+internal fun SiteExceptions(browser:GeckoBrowser, trackingOnly:Boolean=false){
     val storage=browser.runtime.storageController
     var items by remember{mutableStateOf(emptyList<Permission>())}
     var status by remember{mutableStateOf("Loading…")}
@@ -94,7 +94,12 @@ internal fun SiteExceptions(browser:GeckoBrowser){
     var revision by remember{mutableIntStateOf(0)}
     LaunchedEffect(revision){
         storage.getAllPermissions().accept({list->
-            items=list.orEmpty().filter{!it.privateMode && it.value!=Permission.VALUE_PROMPT}.sortedBy{it.uri}
+            items=list.orEmpty().filter{
+                !it.privateMode && when(it.permission){
+                    Delegate.PERMISSION_TRACKING -> it.value==Permission.VALUE_ALLOW
+                    else -> !trackingOnly && it.value!=Permission.VALUE_PROMPT
+                }
+            }.sortedBy{it.uri}
             status=if(items.isEmpty())"No saved decisions" else "Tap a decision to reset it. Reload the site afterwards."
         },{status="Could not read site permissions."})
     }
@@ -112,7 +117,10 @@ internal fun SiteExceptions(browser:GeckoBrowser){
             else->"Site permission"
         }
         Column(Modifier.settingsCapsule().clickable{
-            storage.setPermission(item,Permission.VALUE_PROMPT)
+            storage.setPermission(item,if(item.permission==Delegate.PERMISSION_TRACKING)Permission.VALUE_DENY else Permission.VALUE_PROMPT)
+            if(item.permission==Delegate.PERMISSION_TRACKING){
+                browser.tabs.filter{it.trackingPermission?.uri==item.uri}.forEach{it.trackingPermission=null}
+            }
             items=items-item
             if(items.isEmpty())status="No saved decisions"
         }.padding(16.dp)){
@@ -121,7 +129,7 @@ internal fun SiteExceptions(browser:GeckoBrowser){
         }
     }
     if(visible.size>count)TextButton(onClick={count+=25}){Text("Show more")}
-    TextButton(onClick={confirm=true}){Text("Reset all site permissions")}
+    if(!trackingOnly)TextButton(onClick={confirm=true}){Text("Reset all site permissions")}
     if(confirm) androidx.compose.material3.AlertDialog(onDismissRequest={confirm=false},
         title={Text("Forget all site decisions?")},text={Text("This clears saved site settings for every site, including sites outside these results.")},
         confirmButton={TextButton(onClick={

@@ -21,7 +21,10 @@ class GeckoTab(val session: GeckoSession, initial: String, val privateMode: Bool
     internal var requestedVideo by mutableStateOf<String?>(null)
     internal var videoCatalog by mutableStateOf<VideoCatalog?>(null)
 
+    internal var trackingPermission by mutableStateOf<GeckoSession.PermissionDelegate.ContentPermission?>(null)
+
     fun resetFeed() {
+        trackingPermission = null
         videoCatalog = null
         playerSeconds = null
         playerPage = null

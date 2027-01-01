@@ -32,6 +32,9 @@ class AppSettings(context: Context) {
             edit.putBoolean("starterSites25",true).apply()
         }
     }
+    internal fun defaultCookiePolicy() =
+        if (flag("isolate", true)) "Isolate cross-site cookies" else "Allow all cookies"
+
     val httpsMode: String get() = choice("https", DEFAULT_HTTPS_MODE)
     fun flag(key:String,default:Boolean)=prefs.getBoolean(key,default)
     fun setFlag(key:String,value:Boolean){prefs.edit().putBoolean(key,value).apply()}
