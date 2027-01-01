@@ -105,6 +105,9 @@ internal fun providerArt(host:String?)="https://www.google.com/s2/favicons?domai
     }
 }
 
+internal fun defaultProviderVisibility(name: String, template: String?): Boolean =
+    name !in setOf("YouTube", "Reddit") || template != searchEngines[name]
+
 internal fun AppSettings.providers():Map<String,String> = searchEngines+values("customProviders").mapNotNull{
     val split=it.split("|",limit=2)
     if(split.size==2)split[0] to split[1] else null

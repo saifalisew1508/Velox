@@ -11,6 +11,13 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.TranslationsController.RuntimeTranslation as Models
 import org.mozilla.geckoview.TranslationsController.SessionTranslation as Translator
 import java.util.Locale
+import androidx.compose.ui.platform.LocalContext
+
+private fun allowModelDownload(context: android.content.Context, settings: AppSettings): Boolean {
+    if (!settings.flag("translationUnmetered", false)) return true
+    val network = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+    return runCatching { network.activeNetwork != null && !network.isActiveNetworkMetered }.getOrDefault(false)
+}
 
 internal fun GeckoTab.observeTranslations(settings:AppSettings){
     session.setTranslationsSessionDelegate(object:Translator.Delegate{
@@ -19,6 +26,7 @@ internal fun GeckoTab.observeTranslations(settings:AppSettings){
             val page=url
             if(privateMode || secureOrigin(page)==null || attempted==page || !settings.toolEnabled("translations"))return
             val from=sourceLanguage.substringBefore('-')
+            if (from in settings.values("neverLanguages")) return
             val to=settings.values("translationPairs").firstOrNull{it.startsWith("$from|")}?.substringAfter('|')?:return
             val engine=session.sessionTranslation?:return
             attempted=page
@@ -37,6 +45,7 @@ internal fun GeckoTab.observeTranslations(settings:AppSettings){
         }
         override fun onOfferTranslate(session:GeckoSession){
             if(!privateMode && settings.toolEnabled("translations") && settings.flag("offerTranslation",false)
+                && sourceLanguage.substringBefore('-') !in settings.values("neverLanguages")
                 && url.isNotBlank() && offeredUrl!=url && attempted!=url){
                 offeredUrl=url
                 offerTranslation=true
@@ -62,6 +71,7 @@ private fun LanguageButton(label:String,value:String,codes:List<String>,choose:(
 
 @Composable
 internal fun TranslatePage(tab:GeckoTab,s:AppSettings,close:()->Unit){
+    val context = LocalContext.current
     val translator=tab.session.sessionTranslation
     var sources by remember{mutableStateOf(emptyList<String>())}
     var targets by remember{mutableStateOf(emptyList<String>())}
@@ -77,6 +87,8 @@ internal fun TranslatePage(tab:GeckoTab,s:AppSettings,close:()->Unit){
             if(from !in sources)from=from.substringBefore('-').takeIf{it in sources}.orEmpty()
             if(to !in targets)to=targets.firstOrNull{it=="en"}?:targets.firstOrNull().orEmpty()
             note=if(sources.isEmpty()||targets.isEmpty())"Translations unavailable on this device."
+                else if (!s.flag("downloadTranslation",true) || !allowModelDownload(context,s))
+                    "Using downloaded languages only."
                 else "Translation runs on this device. Missing language files may download from Mozilla."
         },{note="Could not load languages. Check your connection."})
     }
@@ -97,7 +109,7 @@ internal fun TranslatePage(tab:GeckoTab,s:AppSettings,close:()->Unit){
             busy=true
             note="Translating…"
             if(!tab.privateMode)s.choose("translateTo",to)
-            val options=Translator.TranslationOptions.Builder().downloadModel(s.flag("downloadTranslation",true)).build()
+            val options=Translator.TranslationOptions.Builder().downloadModel(s.flag("downloadTranslation",true) && allowModelDownload(context,s)).build()
             translator?.translate(from,to,options)?.accept({if(tab.url==page)close()},{
                 busy=false
                 note="Translation failed. Check the language pair or download language files in Settings."
@@ -108,7 +120,27 @@ internal fun TranslatePage(tab:GeckoTab,s:AppSettings,close:()->Unit){
 
 @Composable
 internal fun TranslationFiles(settings:AppSettings){
+    val context = LocalContext.current
+    var never by remember { mutableStateOf(settings.values("neverLanguages")) }
+    var updating by remember { mutableStateOf(false) }
+    var policyNote by remember { mutableStateOf("") }
     var pairs by remember{mutableStateOf(settings.values("translationPairs"))}
+    fun changeLanguage(code: String, disable: Boolean) {
+        updating = true
+        policyNote = ""
+        Models.setLanguageSettings(code, if (disable) Models.NEVER else Models.OFFER).accept({
+            never = if (disable) (never + code).distinct() else never - code
+            settings.save("neverLanguages", never)
+            if (disable) {
+                pairs = pairs.filterNot { it.substringBefore('|').substringBefore('-') == code }
+                settings.save("translationPairs", pairs)
+            }
+            updating = false
+        }, {
+            updating = false
+            policyNote = "Could not update this language."
+        })
+    }
     var sources by remember{mutableStateOf(emptyList<String>())}
     var targets by remember{mutableStateOf(emptyList<String>())}
     var from by remember{mutableStateOf("")}
@@ -123,7 +155,8 @@ internal fun TranslationFiles(settings:AppSettings){
     Text("For regular HTTPS pages with downloaded language files. Site exceptions take priority.",Modifier.padding(horizontal=16.dp))
     LanguageButton("From",from,sources){from=it}
     LanguageButton("To",to,targets){to=it}
-    TextButton(enabled=from in sources && to in targets && from!=to,onClick={
+    val language = from.substringBefore('-')
+    TextButton(enabled=!updating && language !in never && from in sources && to in targets && from!=to,onClick={
         pairs=(listOf("$from|$to")+pairs.filterNot{it.startsWith("$from|")}).take(100)
         settings.save("translationPairs",pairs)
     }){Text("Always translate this language")}
@@ -132,6 +165,16 @@ internal fun TranslationFiles(settings:AppSettings){
             Text("Remove · "+languageName(pair.substringBefore('|'))+" → "+languageName(pair.substringAfter('|')))
         }
     }
+    Text("Never translate these languages", Modifier.padding(16.dp), style=MaterialTheme.typography.titleMedium)
+    TextButton(enabled=!updating && from in sources && language !in never, onClick = {
+        changeLanguage(language, true)
+    }) { Text("Never offer or automatically translate · " + languageName(language)) }
+    never.forEach { code ->
+        TextButton(enabled=!updating, onClick={ changeLanguage(code, false) }) {
+            Text("Remove · " + languageName(code))
+        }
+    }
+    if(policyNote.isNotBlank())Text(policyNote,Modifier.padding(16.dp))
     var files by remember{mutableStateOf(emptyList<Models.LanguageModel>())}
     var exceptions by remember{mutableStateOf(emptyList<String>())}
     var message by remember{mutableStateOf("Loading language files…")}
@@ -157,6 +200,10 @@ internal fun TranslationFiles(settings:AppSettings){
     files.forEach{file->
         val code=file.language!!.code
         TextButton(enabled=!busy,onClick={
+            if(!file.isDownloaded && !allowModelDownload(context,settings)) {
+                message="Waiting for an unmetered connection. Reconnect and tap Download again."
+                return@TextButton
+            }
             val op=if(file.isDownloaded)Models.DELETE else Models.DOWNLOAD
             val request=Models.ModelManagementOptions.Builder().operationLevel(Models.LANGUAGE)
                 .languageToManage(code).operation(op).build()

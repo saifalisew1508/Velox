@@ -172,9 +172,10 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
         if(section.isEmpty()){
             Column(Modifier.fillMaxWidth().verticalScroll(scroll).then(inset)){
                 var matches=0
+                if(query.isBlank())Option("Move data between devices","Back up bookmarks and shortcuts, including regular tabs as bookmarks"){section="Backup and restore"}
                 val visibleGroups=groups
                 visibleGroups.forEach{(heading,entries)->
-                    val visible=entries.filter{(heading+" "+it+" "+searchTerms[it].orEmpty()+" "+detail(it)+if(it=="DNS over HTTPS")" Secure DNS" else if(it=="Ad blocking")" ad blocker adblocker" else "").contains(query.trim(),true)}
+                    val visible=entries.filter{(query.isNotBlank() || it!="Backup and restore") && (heading+" "+it+" "+searchTerms[it].orEmpty()+" "+detail(it)+if(it=="DNS over HTTPS")" Secure DNS" else if(it=="Ad blocking")" ad blocker adblocker" else "").contains(query.trim(),true)}
                     matches+=visible.size
                     if(visible.isNotEmpty()){
                         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
@@ -228,7 +229,23 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         Text("Manual checks in About Velox and individual filter updates remain available. Extensions and translation downloads are managed separately.",Modifier.padding(16.dp))
                     }
                     "Browser Labs"->{
-                        toggle("Website isolation","siteIsolation")
+                        var isolation by remember{mutableStateOf(settings.flag("siteIsolation",false))}
+                        var pending by remember{mutableStateOf<Boolean?>(null)}
+                        Row(Modifier.settingsCapsule().padding(16.dp),verticalAlignment=Alignment.CenterVertically){
+                            Text("Website isolation",Modifier.weight(1f))
+                            Switch(isolation,{pending=it})
+                        }
+                        if(isolation)Option("Restore default isolation"){pending=false}
+                        pending?.let{value->
+                            AlertDialog(onDismissRequest={pending=null},title={Text("Restart required")},
+                                text={Text("This change takes effect after a full restart. Finish active downloads and close private tabs before restarting Velox.")},
+                                confirmButton={TextButton(onClick={
+                                    isolation=value
+                                    settings.setFlag("siteIsolation",value)
+                                    pending=null
+                                }){Text("Save for next restart")}},
+                                dismissButton={TextButton(onClick={pending=null}){Text("Cancel")}})
+                        }
                         Text("Request separate website processes on the next full app restart. Turning this off restores the Gecko default. May use more memory.",Modifier.padding(16.dp))
                         Text("Parallel media checks",Modifier.padding(18.dp),style=MaterialTheme.typography.titleMedium)
                         Text("Choose how many sources the browser verifies at once. All results stay available.",Modifier.padding(horizontal=18.dp))
@@ -275,15 +292,33 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         }
                     }
                     "Manage alternative search engines"->{
-                        settings.providers().forEach{(name,url)->key(name){
+                        var providers by remember { mutableStateOf(settings.providers()) }
+                        var remove by remember { mutableStateOf<String?>(null) }
+                        providers.forEach{(name,url)->key(name){
                             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically){
                                 ProviderIcon(name,url)
                                 Box(Modifier.weight(1f)){
                                     if(name==settings.defaultEngine()||name==settings.defaultEngine(true))Text(name+" · Default",Modifier.padding(16.dp))
-                                    else toggle(name,"show_"+name,true)
+                                    else toggle(name,"show_"+name,defaultProviderVisibility(name,url))
+                                }
+                                if(settings.values("customProviders").any{it.substringBefore('|')==name}){
+                                    IconButton(onClick={remove=name},enabled=name!=settings.defaultEngine() && name!=settings.defaultEngine(true)){
+                                        Icon(Icons.Default.Delete,"Remove "+name)
+                                    }
                                 }
                             }
                         }}
+                        Option("Add or change a default search engine"){section="Default search engine"}
+                        remove?.let{name->
+                            AlertDialog(onDismissRequest={remove=null},title={Text("Remove "+name+"?")},
+                                text={Text("This removes the custom search engine from Velox.")},
+                                confirmButton={TextButton(onClick={
+                                    settings.save("customProviders",settings.values("customProviders").filterNot{it.substringBefore('|')==name})
+                                    providers=settings.providers()
+                                    remove=null
+                                }){Text("Remove")}},
+                                dismissButton={TextButton(onClick={remove=null}){Text("Cancel")}})
+                        }
                     }
                     "Search"->{
                         Option("Default search engine",settings.defaultEngine()){section="Default search engine"}
@@ -444,7 +479,8 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                                     settings.setFlag("offerTranslation",it);browser.applyPreferences()
                                 }
                                 toggle("Download missing files when translating","downloadTranslation",true)
-                                Text("Turn off to use only downloaded files on metered connections and Wi-Fi. Translation extensions have their own settings.",Modifier.padding(16.dp))
+                                toggle("Only download languages on unmetered networks","translationUnmetered")
+                                Text("Automatic translations only use installed files. The network preference also applies to manual language downloads in Velox. Extensions have their own settings.",Modifier.padding(16.dp))
                                 Option("Automatic translation and downloads","Language files and site exceptions"){nested("Translation files")}
                                 Option("Find translation extensions"){sheet="TranslateStore"}
                             }
@@ -546,7 +582,21 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         Text("Autoplay",Modifier.padding(16.dp))
                         options("autoplay",listOf("Browser default","Block audio","Block audio and video","Allow audio and video"))
                         Text("Ask before allowing",Modifier.padding(16.dp))
-                        listOf("Camera","Microphone","Location").forEach{toggle(it,"ask"+it,true)}
+                        val devicePermissions=mapOf(
+                            "Camera" to android.Manifest.permission.CAMERA,
+                            "Microphone" to android.Manifest.permission.RECORD_AUDIO,
+                            "Location" to android.Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                        var granted by remember{mutableStateOf(emptySet<String>())}
+                        androidx.lifecycle.compose.LifecycleResumeEffect(context){
+                            granted=devicePermissions.filterValues{
+                                context.checkSelfPermission(it)==android.content.pm.PackageManager.PERMISSION_GRANTED
+                            }.keys
+                            onPauseOrDispose{}
+                        }
+                        devicePermissions.keys.forEach{name->
+                            toggle(name+if(name in granted)" · Android access granted" else " · Android permission needed","ask"+name,true)
+                        }
                         webPermissions.values.forEach{toggle(it,"ask"+it,false)}
                         Text("Saved permissions may take priority. Reset them to apply new defaults. Website notifications require a push service and are unavailable.",Modifier.padding(16.dp))
                         Option("Android permissions","Review or revoke device access"){launch(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,true)}

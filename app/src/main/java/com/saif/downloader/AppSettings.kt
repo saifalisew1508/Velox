@@ -262,8 +262,8 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     listOf("System","Light","Dark").forEach { FilterChip(theme==it,{onTheme(it)},{Text(it)}) }
                 }
-                @Composable fun choices(title:String,key:String,items:List<String>){
-                    var selected by remember(key){mutableStateOf(settings.choice(key,items.first()))}
+                @Composable fun choices(title:String,key:String,items:List<String>,default:String=items.first()){
+                    var selected by remember(key){mutableStateOf(settings.choice(key,default))}
                     HorizontalDivider()
                     Text(title,style=MaterialTheme.typography.titleMedium)
                     items.forEach{item->
@@ -280,6 +280,14 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                 choices("Toolbar shortcut","actionBar",listOf("New tab","Share","Add bookmark","Translate","Homepage","Back","Summarize page","None").filter{when(it){"Translate"->settings.toolEnabled("translations");"Summarize page"->settings.toolEnabled("summaries");else->true}})
                 HorizontalDivider()
                 Text("Gestures",style=MaterialTheme.typography.titleMedium)
+                if(settings.toolEnabled("summaries")){
+                    var shake by remember{mutableStateOf(settings.flag("shake",false))}
+                    StoredToggle("Shake to summarize","Show local page highlights",shake){
+                        shake=it
+                        settings.setFlag("shake",it)
+                    }
+                    if(shake)choices("Shake sensitivity","sensitivity",listOf("Low","Medium","High"),"Medium")
+                }
                 listOf("pull" to "Pull to refresh","hideBar" to "Scroll to hide toolbar","swipe" to "Swipe address bar to switch tabs","vertical" to "Swipe toolbar vertically to see tabs").forEach{(id,title)->
                     key(id){StoredToggle(title,"",settings.flag(id,id=="swipe"||id=="vertical")){settings.setFlag(id,it)}}
                 }

@@ -40,6 +40,8 @@ internal val searchEngines =
         "Startpage" to "https://www.startpage.com/sp/search?query=",
         "Yahoo" to "https://search.yahoo.com/search?p=",
         "Qwant" to "https://www.qwant.com/?q=",
+        "Reddit" to "https://www.reddit.com/search/?q=",
+        "YouTube" to "https://www.youtube.com/results?search_query=",
     )
 
 @Composable
@@ -263,7 +265,7 @@ internal fun BrowserChrome(
                                     Text("This time search in", Modifier.padding(16.dp))
                                     (searchEngines.keys.filter {
                                             it == settings.defaultEngine(tab.privateMode) ||
-                                                settings.flag("show_" + it, true)
+                                                settings.flag("show_" + it, defaultProviderVisibility(it, searchEngines[it]))
                                         } + listOf("Bookmarks", "Tabs", "History", "Search settings"))
                                         .forEach { name ->
                                             DropdownMenuItem(
