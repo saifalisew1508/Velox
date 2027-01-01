@@ -246,10 +246,11 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
                 else -> ContentBlocking.EtpLevel.DEFAULT
             }
         )
-        val major = !strict && (!custom || settings.flag("fixMajor", true))
+        val configurable = strict || custom
+        val major = !configurable || settings.flag("fixMajor", true)
         blocking.setAllowListBaselineTrackingProtection(major)
         blocking.setAllowListConvenienceTrackingProtection(
-            major && (!custom || settings.flag("fixMinor", true))
+            major && (!configurable || settings.flag("fixMinor", false))
         )
         blocking.setBounceTrackingProtectionMode(
             if (custom && settings.flag("redirectProtection", false))
@@ -267,8 +268,9 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
                 else -> ContentBlocking.AntiTracking.DEFAULT
             },
         )
-        runtime.settings.setFingerprintingProtection(settings.flag("fingerprint", true))
-        runtime.settings.setFingerprintingProtectionPrivateBrowsing(true)
+        val fingerprint = settings.fingerprintScope()
+        runtime.settings.setFingerprintingProtection(fingerprint == "All tabs")
+        runtime.settings.setFingerprintingProtectionPrivateBrowsing(fingerprint != "Off")
         runtime.settings.setGlobalPrivacyControl(settings.flag("gpc", false))
         applyCookies()
         tabs.forEach { it.session.settings.setUseTrackingProtection(protection != "Off") }

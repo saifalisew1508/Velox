@@ -424,13 +424,19 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         }
                         Text("Disables translation, local page highlights, listening, voice input and the Lens shortcut. Your individual choices are kept.",Modifier.padding(16.dp))
                         if(!blocked){
+                            listOf("translations" to "Translations","summaries" to "Page summaries","voice" to "Voice search").forEach{(id,label)->
+                                toggle(label,id,true){
+                                    settings.setFlag(id,it)
+                                    browser.applyPreferences()
+                                }
+                            }
                             toggle("Listen to page","listen",true){
                                 settings.setFlag("listen",it)
                                 browser.applyPreferences()
                             }
                             Text("Use an installed offline voice from Menu → More. Reload existing pages after enabling.",Modifier.padding(16.dp))
                             listOf("Translations","Page summaries","Search").forEach{target->
-                                Option(target,if(target=="Search")"Voice search and Lens" else detail(target)){nested(target)}
+                                Option("More "+target.lowercase()+" settings",if(target=="Search")"Voice search and Lens" else detail(target)){nested(target)}
                             }
                         }
                     }
@@ -542,26 +548,28 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                                     }
                                 }
                             }
-                            if(mode=="Custom"){
-                                trackerTypes.keys.forEach{name->
-                                    toggle(name,"block_$name",true){settings.setFlag("block_$name",it);browser.applyPreferences()}
-                                }
-                                toggle("Block redirect trackers","redirectProtection"){
-                                    settings.setFlag("redirectProtection",it)
-                                    browser.applyPreferences()
-                                }
-                                Text("Gecko can clear site data from redirect trackers. This may sign you out of some sites.",Modifier.padding(16.dp))
+                            if(mode=="Strict" || mode=="Custom"){
                                 var major by remember{mutableStateOf(settings.flag("fixMajor",true))}
                                 toggle("Fix major site issues","fixMajor",true){
                                     major=it
                                     settings.setFlag("fixMajor",it)
                                     browser.applyPreferences()
                                 }
-                                if(major)toggle("Fix minor site issues","fixMinor",true){
+                                if(major)toggle("Fix minor site issues","fixMinor",false){
                                     settings.setFlag("fixMinor",it)
                                     browser.applyPreferences()
                                 }
                                 Text("Allow selected resources to keep sites working. This can reduce protection.",Modifier.padding(16.dp))
+                            }
+                            if(mode=="Custom"){
+                                trackerTypes.keys.forEach{name->
+                                    toggle(if(name=="Fingerprinters")"Known fingerprinters" else name,"block_$name",true){settings.setFlag("block_$name",it);browser.applyPreferences()}
+                                }
+                                toggle("Block redirect trackers","redirectProtection"){
+                                    settings.setFlag("redirectProtection",it)
+                                    browser.applyPreferences()
+                                }
+                                Text("Gecko can clear site data from redirect trackers. This may sign you out of some sites.",Modifier.padding(16.dp))
                                 Text("Cookies",Modifier.padding(16.dp),style=MaterialTheme.typography.titleMedium)
                                 if(settings.cookies) options("cookiePolicy",listOf(
                                     "Isolate cross-site cookies","Block tracker cookies",
@@ -572,7 +580,8 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                             }
                         }
                         Option("Exceptions","Sites with protection disabled"){nested("Tracking exceptions")}
-                        toggle("Fingerprinting protection in normal tabs","fingerprint",true){settings.setFlag("fingerprint",it);browser.applyPreferences()}
+                        Text("Suspected fingerprinters",Modifier.padding(16.dp),style=MaterialTheme.typography.titleMedium)
+                        options("fingerprintScope",listOf("All tabs","Private tabs only","Off"),settings.fingerprintScope())
                         toggle("Tell websites not to share or sell data","gpc"){settings.setFlag("gpc",it);browser.applyPreferences()}
                         Text("Reload open pages to apply changes. Extensions can also block content.",Modifier.padding(16.dp))
                     }

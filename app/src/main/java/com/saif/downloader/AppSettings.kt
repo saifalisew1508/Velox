@@ -32,6 +32,9 @@ class AppSettings(context: Context) {
             edit.putBoolean("starterSites25",true).apply()
         }
     }
+    internal fun fingerprintScope() =
+        choice("fingerprintScope", if (flag("fingerprint", true)) "All tabs" else "Private tabs only")
+
     internal fun defaultCookiePolicy() =
         if (flag("isolate", true)) "Isolate cross-site cookies" else "Allow all cookies"
 
