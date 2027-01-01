@@ -46,6 +46,22 @@ In Customize, adjust Background blur for panels and Liquid glass blur for their 
 
 Regular tab previews live in memory and refresh as pages render. Choose Settings → Tabs to turn previews off. Settings → Privacy and security → Cache clears previews separately or together with cached web files and temporary media details.
 
+## Android changes on main
+
+**Share a video.** In YouTube, choose **Share → Velox**, or paste a watch, Shorts or youtu.be link in Downloads. Velox opens the page in GeckoView. The picker lists directly supplied formats, including distinct codecs at the same resolution. Filter by Video or Audio. On a video-only row, pick a compatible audio track to combine the files, or save just the video. Select **Show playlist qualities** to inspect a supported clear HLS or DASH playlist before saving.
+
+Only save content you have permission to download. A listed URL can expire or be refused by the host. Use **Refresh** for new links. Treat the contents of **Show link** as private. Velox hides this control in private tabs. Some pages provide no usable direct links. The picker excludes ciphered formats, protected streams and live broadcasts. It does not sign in, replay browser cookies or decipher player signatures.
+
+**Browser settings**
+
+- In **Tabs**, enable groups, then open **Manage groups** in the tab overview. Inactive regular tabs are separated after two weeks. Session restore saves regular groups. Automatic tab expiry is a separate choice.
+- **Enhanced Tracking Protection** includes compatibility controls, cookie policies and site exceptions. The site privacy report can toggle protection when Gecko supplies a tracking permission. Reload affected pages after changing settings.
+- Under **Delete browsing data**, select individual categories and confirm. **Delete browsing data on quit** applies when you use Quit in the menu. Hiding completed downloads keeps the files and underlying transfer records.
+- **Passwords** and **Autofill** use your Android provider. When a form category is disabled, Velox also skips mixed forms containing that category and fields it cannot classify.
+- Enable **Listen to page** in **AI controls**, then use **Menu → More → Listen to page → Play** on an article. An installed offline Android voice is required. Text is requested on Play. Close the dialog to stop reading.
+- Under **Homepage**, enable **Stories** and supply a trusted public HTTPS RSS or Atom feed. This optional feed uses Android networking in regular home tabs. Velox has no sponsored feed, Mozilla account sync or Firefox telemetry integration.
+- Use **Translations** for automatic language pairs, exclusions and unmetered language downloads. **Language** changes the language requested from websites.
+
 ## Android development notes
 
 ## 0.13.0 • Browser settings and media
