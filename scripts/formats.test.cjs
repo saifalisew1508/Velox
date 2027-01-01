@@ -31,3 +31,15 @@ assert.equal(catalog({...data,streamingData:{formats:Array.from({length:120},(_,
 data.streamingData.drmFamilies = ['test'];
 assert.equal(catalog(data,id).length,0);
 console.log('Format extraction, duplicate qualities, restrictions, origin and partial URL checks passed');
+const {unavailable} = require('../app/src/main/assets/media-bridge/formats.js');
+assert.equal(unavailable(data),'protected');
+delete data.streamingData.drmFamilies;
+const quoted = JSON.stringify(JSON.stringify(data));
+assert.deepEqual(playerData('var ytInitialPlayerResponse = JSON.parse('+quoted+');'),data);
+assert.deepEqual(playerData("ytInitialPlayerResponse = '"+JSON.stringify(data).replaceAll('\\','\\\\').replaceAll('{','\\x7b')+"';"),data);
+assert.equal(playerData("ytInitialPlayerResponse = JSON.parse(getPlayer())"),null);
+assert.equal(unavailable({playabilityStatus:{status:'LOGIN_REQUIRED'}}),'login');
+assert.equal(unavailable({streamingData:{formats:[{cipher:'x'}]}}),'restricted');
+data.videoDetails.lengthSeconds='60';
+assert.equal(catalog(data,id)[0].estimate,1920000);
+console.log("Quoted player metadata, unavailable formats and size estimates passed");

@@ -11,6 +11,11 @@ internal fun acceptsBridgeMessage(message: JSONObject, sender: String, current: 
     if (bridgeUrl(sender) == null || bridgeUrl(current) == null) return false
     if (top && sender.substringBefore('#') != current.substringBefore('#')) return false
     if (message.length() !in 1..5) return false
+    if (message.has("formatStatus")) {
+        return top && sender.startsWith("https://") && message.length() == 2 &&
+            youtubeId(sender) == message.optString("videoId") &&
+            message.optString("formatStatus") in setOf("login", "live", "unavailable", "protected", "restricted", "missing")
+    }
     if (message.has("formats")) {
         val count = message.optJSONArray("formats")?.length() ?: return false
         return top && count in 1..96 && message.length() <= 4 &&

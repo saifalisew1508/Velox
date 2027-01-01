@@ -63,6 +63,10 @@ internal fun bindMediaBridge(
                     return null
                 val page = sender.url
                 if (!acceptsBridgeMessage(message, page, tab.url, sender.isTopLevel)) return null
+                if (message.has("formatStatus")) {
+                    if (tab.videoCatalog == null) tab.formatStatus = message.optString("formatStatus")
+                    return GeckoResult.fromValue<Any>(true)
+                }
                 if (message.has("formats")) {
                     val catalog = parseVideoCatalog(page, message) ?: return null
                     tab.videoCatalog = catalog
