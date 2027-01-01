@@ -3,6 +3,8 @@ package com.saif.downloader
 import android.content.Context
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.mozilla.geckoview.*
 
@@ -307,66 +309,90 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
     }
 
     fun quit(finish: () -> Unit) {
-        if (settings.flag("quitTabs", true)) {
-            settings.save("gecko_tabs", emptyList())
-            settings.save("gecko_labels", emptyList())
-            settings.save("gecko_times", emptyList())
-            settings.save("gecko_groups", emptyList())
-            initializing = true
-        } else persist()
-        if (settings.flag("quitHistory", true)) {
-            settings.save("history", emptyList())
-            settings.save("searches", emptyList())
-            closedTabs.clear()
+        val selected = DataCategory.values().filter { it.onQuit(settings) }
+        if (DataCategory.TABS !in selected) persist()
+        clearBrowsingData(selected.toSet(), quitting = true) { success ->
+            if (success) finish()
+            else {
+                initializing = false
+                android.widget.Toast.makeText(
+                    context, "Could not clear all selected data. Please retry.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
         }
-        var flags = 0L
-        if (settings.flag("quitCookies", true))
-            flags =
-                flags or
-                    StorageController.ClearFlags.COOKIES or
-                    StorageController.ClearFlags.DOM_STORAGES or
-                    StorageController.ClearFlags.AUTH_SESSIONS
-        if (settings.flag("quitCache", true))
-            flags = flags or StorageController.ClearFlags.ALL_CACHES
-        if (settings.flag("quitPermissions", true))
-            flags = flags or StorageController.ClearFlags.SITE_SETTINGS
-        if (flags == 0L) finish()
-        else
-            runtime.storageController
-                .clearData(flags)
-                .accept(
-                    { finish() },
-                    {
-                        initializing = false
-                        android.widget.Toast.makeText(
-                                context,
-                                "Could not clear all selected data. Please retry.",
-                                android.widget.Toast.LENGTH_LONG,
-                            )
-                            .show()
-                    },
-                )
+    }
+
+    internal fun clearBrowsingData(
+        selection: Set<DataCategory>,
+        quitting: Boolean = false,
+        complete: (Boolean) -> Unit
+    ) {
+        if (DataCategory.TABS in selection) {
+            forgetTabSession()
+            if (quitting) initializing = true else closeOpenTabs()
+        }
+        if (DataCategory.HISTORY in selection) {
+            settings.save("history", emptyList())
+            closedTabs.clear()
+            dismissUndo()
+        }
+        if (DataCategory.SEARCHES in selection) {
+            settings.save("searches", emptyList())
+        }
+        if (DataCategory.CACHE in selection) {
+            clearPreviews()
+            cachedTabs().forEach { it.cache.clear() }
+        }
+        val flags = selection.fold(0L) { mask, item -> mask or item.mask }
+        fun clearGecko() {
+            if (closed) return
+            if (flags == 0L) complete(true)
+            else runtime.storageController.clearData(flags).accept({
+                if (DataCategory.PERMISSIONS in selection)
+                    cachedTabs().forEach { it.trackingPermission = null }
+                complete(true)
+            }, { complete(false) })
+        }
+        if (DataCategory.DOWNLOADS !in selection) return clearGecko()
+        fileScope.launch {
+            val success = runCatching {
+                val engine = DownloadEngine(context.applicationContext)
+                engine.list().filter { it.complete && !it.hiddenFromHistory }
+                    .forEach { engine.hideFromHistory(it.id) }
+            }.isSuccess
+            withContext(Dispatchers.Main) {
+                if (success) clearGecko() else complete(false)
+            }
+        }
     }
 
     fun clearCookies() {
         runtime.storageController.clearData(StorageController.ClearFlags.COOKIES)
     }
 
-    fun clearSites() {
+    private fun forgetTabSession() {
+        listOf("gecko_tabs", "gecko_labels", "gecko_times", "gecko_groups")
+            .forEach { settings.save(it, emptyList()) }
+    }
+
+    private fun closeOpenTabs() {
         dismissUndo()
         attachment?.discardBody()
         attachment = null
-        runtime.storageController.clearData(StorageController.ClearFlags.SITE_DATA)
-        settings.save("gecko_tabs", emptyList())
-        settings.save("gecko_labels", emptyList())
-        settings.save("gecko_times", emptyList())
-        settings.save("gecko_groups", emptyList())
-        settings.save("history", emptyList())
-        settings.save("searches", emptyList())
-        closedTabs.clear()
+        attachmentTab = null
         tabs.forEach { it.session.close() }
         tabs.clear()
         newTab()
+    }
+
+    fun clearSites() {
+        forgetTabSession()
+        settings.save("history", emptyList())
+        settings.save("searches", emptyList())
+        closedTabs.clear()
+        closeOpenTabs()
+        runtime.storageController.clearData(StorageController.ClearFlags.SITE_DATA)
     }
 
     fun persist() {

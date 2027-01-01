@@ -206,7 +206,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                 if(matches==0)Text("No settings found",Modifier.padding(18.dp))
             }
         }else key(section){
-            if(section in listOf("Download Settings","Feedback","Browser engine","Ad blocking","Delete browsing data","Customize","Auto convert to MP4")){
+            if(section in listOf("Download Settings","Feedback","Browser engine","Ad blocking","Customize","Auto convert to MP4") || (section=="Delete browsing data" && !settings.geckoEnabled)){
                 if(section=="Download Settings"||section=="Ad blocking")Spacer(inset)
                 
                 if(section=="Ad blocking")Option("Manage browser extensions","Install or enable a website blocker"){sheet="Extensions"}
@@ -534,15 +534,8 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
 
                     }
                     "Site exceptions"->SiteExceptions(browser)
-                    "Delete browsing data on quit"->{
-                        toggle("Show Quit and clear data in the browser menu","quit_clear")
-                        Text("Only when you choose Quit in Velox. Applies to Gecko tabs. Saved files stay on your device.",Modifier.padding(16.dp))
-                        toggle("Open tabs","quitTabs",true)
-                        toggle("Browsing and search history","quitHistory",true)
-                        toggle("Cookies and site data","quitCookies",true)
-                        toggle("Cached images and files","quitCache",true)
-                        toggle("Site permissions and settings","quitPermissions",true)
-                    }
+                    "Delete browsing data"->BrowsingDataControls(settings,browser)
+                    "Delete browsing data on quit"->BrowsingDataControls(settings,browser,onQuit=true)
                     "Open links in apps"->{
                         Text("Phone, email, SMS, maps and store links tapped on websites. Private tabs always ask unless blocked. Web links stay in Velox.",Modifier.padding(16.dp))
                         options("linkMode",listOf("Always","Ask before opening","Never"),settings.linkMode())
