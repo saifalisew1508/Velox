@@ -29,6 +29,9 @@ internal fun PageTools(browser:GeckoBrowser,settings:AppSettings,dialog:String,c
             }
         },{notifyUser("PDF export failed")})
     }
+    if(dialog=="Listen to page" && settings.toolEnabled("listen")) {
+        ListenToPage(browser,tab,close)
+    }
     if(dialog=="Collections"){
         var group by remember{mutableStateOf("Reading list")}
         val groups=remember{settings.values("collections")}

@@ -228,6 +228,11 @@ class GeckoBrowser(private val context: Context, private val settings: AppSettin
         tabs.forEach {
             if (!offer) it.offerTranslation = false
             if (!settings.toolEnabled("summaries")) it.highlights = ""
+            if (!settings.toolEnabled("listen")) {
+                it.speechReply = null
+                it.speechPort?.disconnect()
+                it.speechPort = null
+            }
         }
         applyAppearance()
         val protection = settings.choice("protection", "Standard")

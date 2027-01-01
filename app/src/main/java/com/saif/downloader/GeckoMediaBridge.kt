@@ -16,6 +16,35 @@ internal fun bindMediaBridge(
     tab.session.webExtensionController.setMessageDelegate(
         ext,
         object : WebExtension.MessageDelegate {
+            override fun onConnect(port: WebExtension.Port) {
+                val sender = port.sender
+                if (!isOpen() || port.name != "downloader" ||
+                    sender.session !== tab.session || !sender.isTopLevel ||
+                    sender.environmentType != WebExtension.MessageSender.ENV_TYPE_CONTENT_SCRIPT ||
+                    !sender.webExtension.isBuiltIn || sender.webExtension.id != MEDIA_EXTENSION ||
+                    bridgeUrl(sender.url) == null || !settings.toolEnabled("listen")
+                ) {
+                    port.disconnect()
+                    return
+                }
+                tab.speechPort?.disconnect()
+                tab.speechPort = port
+                port.setDelegate(object : WebExtension.PortDelegate {
+                    override fun onDisconnect(port: WebExtension.Port) {
+                        if (tab.speechPort === port) tab.speechPort = null
+                    }
+
+                    override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                        if (port !== tab.speechPort || !isOpen() || !isSelected() ||
+                            !settings.toolEnabled("listen") || message !is JSONObject ||
+                            message.length() != 4 || message.optString("page") != tab.url ||
+                            message.optString("text").length > 30000
+                        ) return
+                        tab.speechReply?.invoke(message)
+                    }
+                })
+            }
+
             override fun onMessage(
                 nativeApp: String,
                 message: Any,

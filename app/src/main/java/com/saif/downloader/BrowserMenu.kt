@@ -306,6 +306,8 @@ internal fun BrowserMenu(
                                     entry(Icons.Default.Edit, "Translate page")
                                 if (settings.toolEnabled("summaries"))
                                     entry(Icons.Default.List, "Summarize page") { open("Summary") }
+                                if (settings.toolEnabled("listen"))
+                                    entry(Icons.Default.PlayArrow, "Listen to page")
                                 entry(Icons.Default.Warning, "Report broken site") {
                                     open("Report site")
                                 }

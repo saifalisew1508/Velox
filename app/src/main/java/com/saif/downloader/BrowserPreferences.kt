@@ -96,7 +96,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
         runCatching{context.startActivity(intent)}.onFailure{context.startActivity(Intent(Settings.ACTION_SETTINGS))}
     }
     fun detail(name:String)=when(name){
-        "AI controls"->if(settings.flag("blockTools",false))"Blocked" else "Translations, highlights, Lens and voice"
+        "AI controls"->if(settings.flag("blockTools",false))"Blocked" else "Translations, highlights, listening and search"
         "Ad blocking"->if(settings.adBlock)"On · Filters and blocked domains" else "Off · Manage ad filters"
 
         "Private browsing"->"Private tabs and screenshot permissions"
@@ -371,8 +371,13 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         toggle("Block smart tools","blockTools"){
                             blocked=it;settings.setFlag("blockTools",it);browser.applyPreferences()
                         }
-                        Text("Disables translation, local page highlights, voice input and the Lens shortcut. Your individual choices are kept.",Modifier.padding(16.dp))
+                        Text("Disables translation, local page highlights, listening, voice input and the Lens shortcut. Your individual choices are kept.",Modifier.padding(16.dp))
                         if(!blocked){
+                            toggle("Listen to page","listen",true){
+                                settings.setFlag("listen",it)
+                                browser.applyPreferences()
+                            }
+                            Text("Use an installed offline voice from Menu → More. Reload existing pages after enabling.",Modifier.padding(16.dp))
                             listOf("Translations","Page summaries","Search").forEach{target->
                                 Option(target,if(target=="Search")"Voice search and Lens" else detail(target)){nested(target)}
                             }
