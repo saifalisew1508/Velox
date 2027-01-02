@@ -91,6 +91,7 @@ internal fun StartPage(
                         val label =
                             when (domain) {
                                 "" -> "Add shortcut"
+                                "youtube.com", "m.youtube.com" -> "YouTube"
                                 "hdhub4u.eat" -> "HDHub4u"
                                 "vegamovies.is" -> "VegaMovies"
                                 "toonworld4all.me" -> "ToonWorld4All"

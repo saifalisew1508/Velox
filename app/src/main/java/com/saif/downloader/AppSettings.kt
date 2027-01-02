@@ -28,17 +28,20 @@ class AppSettings(context: Context) {
     }
 
     init {
-        if(!prefs.getBoolean("starterSites25",false)){
-            val sites=listOf("https://www.google.com","https://www.cricbuzz.com","https://www.facebook.com",
-                "https://www.instagram.com","https://x.com","https://www.reddit.com","https://www.threads.com",
-                "https://hdhub4u.eat/","https://vegamovies.is","https://toonworld4all.me")
-            val edit=prefs.edit()
-            for(key in listOf("shortcuts","bookmarks")){
-                val existing=values(key)
-                val known=existing.map{it.trimEnd('/')}.toSet()
-                edit.putString(key,(existing+sites.filterNot{it.trimEnd('/') in known}).joinToString("\n"))
+        if (!prefs.getBoolean("homeLinksV2", false)) {
+            val seeded = prefs.getBoolean("starterSites25", false)
+            val edit = prefs.edit()
+            val existing = values("shortcuts")
+            val home = if (seeded) existing else existing + legacySites.filterNot { site ->
+                existing.any { it.trimEnd('/') == site.trimEnd('/') }
             }
-            edit.putBoolean("starterSites25",true).apply()
+            edit.putString("shortcuts", withYouTube(home).joinToString("\n"))
+            if (seeded) {
+                val bookmarks = values("bookmarks")
+                val cleaned = removeStarterBlock(bookmarks)
+                if (cleaned != bookmarks) edit.putString("bookmarks", cleaned.joinToString("\n"))
+            }
+            edit.putBoolean("starterSites25", true).putBoolean("homeLinksV2", true).apply()
         }
     }
     internal fun fingerprintScope() =
