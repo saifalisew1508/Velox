@@ -168,7 +168,9 @@ private fun MediaHandle(visible: Boolean, count: Int, onClick: () -> Unit) {
                         }
                     }
                     .glassMotion()
-                    .lens(29, Color(0xff0577c8), .78f, 6)
+                    // Keep the white glyph legible even at 100% glass transparency.
+                    .lens(29, Color(0xff101827), .36f, 6, crystal = true)
+                    .background(Color(0x8A08101E))
                     .clickable(onClick = onClick)
                     .semantics { contentDescription = "Find media" },
         ) {

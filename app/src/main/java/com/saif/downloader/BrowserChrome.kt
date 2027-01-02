@@ -231,7 +231,8 @@ internal fun BrowserChrome(
                 Modifier.weight(1f)
                     .height(maxOf(34.dp, with(LocalDensity.current) { 28.sp.toDp() }))
                     .glassMotion()
-                    .lens(22, if (dark) colors.surface else Color(0xffedf1f9), .92f),
+                    .lens(22, if (tab.privateMode) Color(0xff39215f) else colors.surface, .92f)
+                    .addressContrast(dark || tab.privateMode),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box {
@@ -634,4 +635,11 @@ internal fun DownloadGlyph(color: Color) {
         line(.15f, .88f, .85f, .88f)
         line(.85f, .88f, .85f, .72f)
     }
+}
+
+// A web page is a separate surface. Give the capsule its own tonal boundary.
+private fun Modifier.addressContrast(onDark: Boolean): Modifier {
+    val shade = if (onDark) Color.White else Color(0xff172746)
+    return background(shade.copy(alpha = if (onDark) .11f else .075f))
+        .border(1.dp, shade.copy(alpha = if (onDark) .32f else .24f), RoundedCornerShape(22.dp))
 }
