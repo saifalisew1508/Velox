@@ -110,14 +110,13 @@ class ScreenshotTest {
         compose.onNodeWithContentDescription("Back").performClick()
         shot("04-home")
         compose.onNodeWithContentDescription("Browser menu").performClick()
-        listOf("VPN/DNS","Extensions","Ad Blocker","Night mode").forEach{
+        listOf("VPN","Extensions","Ad Blocker","Night mode").forEach{
             compose.onNodeWithText(it).assertExists().assertHasClickAction()
         }
         shot("05-menu")
-        tap("VPN/DNS")
-        compose.onNodeWithText("Browser DNS").assertExists()
-        compose.onNodeWithText("Configure Secure DNS").performScrollTo().performClick()
-        tap("Cancel")
+        tap("VPN")
+        compose.onNodeWithText("Browser DNS").assertDoesNotExist()
+        compose.onNodeWithText("Configure Secure DNS").assertDoesNotExist()
         compose.onNodeWithText("Android VPN settings").assertExists()
         compose.onNodeWithContentDescription("Back").performClick()
         verifyBlocker(compose.activity){action->compose.runOnUiThread{action()}}
@@ -143,8 +142,8 @@ class ScreenshotTest {
         shot("03b-velox-extensions")
         instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
         compose.onNodeWithContentDescription("Browser menu").performClick()
-        tap("VPN/DNS")
-        compose.onNodeWithText("Configure Secure DNS").performScrollTo().performClick()
+        tap("Settings")
+        tap("DNS over HTTPS")
         compose.onNodeWithText("Secure DNS").assertExists()
         shot("04-secure-dns")
         tap("Cancel")

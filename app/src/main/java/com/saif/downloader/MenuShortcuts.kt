@@ -23,7 +23,6 @@ internal fun MenuShortcuts(
     site: String, navigate: (String) -> Unit, extensions: () -> Unit
 ) {
     val network = rememberNetworkStatus()
-    val dns = settings.dnsLevel()
     val dark = MaterialTheme.colorScheme.background.luminance() < .45f
     val blocking = settings.adBlock
     var allowed by remember(site) { mutableStateOf(settings.values("ad_exceptions")) }
@@ -59,8 +58,7 @@ internal fun MenuShortcuts(
     val scale = LocalDensity.current.fontScale
     @Composable fun RowScope.shortcut(index: Int) {
         when (index) {
-            0 -> Capsule(R.drawable.ic_menu_vpn, "VPN/DNS", network.badge(dns),
-                network.vpn || (network.route == Route.ONLINE && (dns == "Max" || dns == "Increased"))) { navigate("VPN/DNS") }
+            0 -> Capsule(R.drawable.ic_menu_vpn, "VPN", if (network.vpn) "On" else "Off", network.vpn) { navigate("VPN") }
             1 -> Capsule(R.drawable.ic_menu_extensions, "Extensions",
                 when { expanded -> "Close"; addonCount == 0 -> "Off"; else -> "$addonCount on" },
                 addonCount > 0, click = extensions)

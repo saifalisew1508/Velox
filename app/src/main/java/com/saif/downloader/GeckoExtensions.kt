@@ -270,9 +270,8 @@ fun GeckoDnsDialog(browser:GeckoBrowser,settings:AppSettings,onClose:()->Unit){
     var exceptions by remember{mutableStateOf(settings.values("dnsExceptions"))}
     var domain by remember{mutableStateOf("")}
     androidx.activity.compose.BackHandler(onBack=onClose)
-    Surface(Modifier.fillMaxSize()){
-        Column(Modifier.fillMaxSize()){
-            Row(verticalAlignment=Alignment.CenterVertically){
+    GlassHeaderScreen(Modifier, header = {
+            Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically){
                 IconButton(onClick=onClose){Icon(Icons.Default.ArrowBack,"Back")}
                 Text("Secure DNS",Modifier.weight(1f),fontSize=21.sp)
                 TextButton(onClick=onClose){Text("Cancel")}
@@ -282,8 +281,9 @@ fun GeckoDnsDialog(browser:GeckoBrowser,settings:AppSettings,onClose:()->Unit){
                     onClose()
                 }.onFailure{error=it.message?:"Invalid resolver"}}){Text("Apply")}
             }
-            if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)){
+    }) { inset ->
+            Column(inset.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp)){
+                if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
                 Text(if(settings.geckoEnabled)"DNS over HTTPS for GeckoView pages. Downloads and Android WebView use Android DNS." else
                     "WebView uses Android DNS. Switch to GeckoView in Browser engine to use these settings.",Modifier.padding(10.dp))
                 Row(Modifier.settingsCapsule().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically){
@@ -352,8 +352,8 @@ fun GeckoDnsDialog(browser:GeckoBrowser,settings:AppSettings,onClose:()->Unit){
                 }){Text("Add exception")}
                 exceptions.forEach{h->TextButton(onClick={exceptions=exceptions-h}){Text("Remove · $h")}}
                 }
+                DeviceDnsSettings(settings)
             }
-        }
     }
 }
 

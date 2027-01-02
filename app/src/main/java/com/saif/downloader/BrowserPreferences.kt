@@ -130,7 +130,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
         "Delete browsing data on quit"->if(settings.flag("quit_clear",false))"On" else "Off"
         "Open links in apps"->settings.linkMode()
         "Notifications"->if(context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled())"Allowed" else "Not allowed"
-        "Network"->"VPN/DNS · IKEv2, Secure DNS and Android Private DNS"
+        "Network"->"IKEv2 · Android VPN"
         "Download Settings"->"Storage, Wi-Fi, history and MP4 conversion"
         "Extensions"->"Velox Extensions · Explore, install and manage"
         else->""
@@ -154,7 +154,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
             }
         }
     }
-    if(section=="Network"){Box(Modifier.fillMaxSize().sectionEntrance(section,anchor)){NetworkScreen(browser,settings){back()}};return}
+    if(section=="Network"){Box(Modifier.fillMaxSize().sectionEntrance(section,anchor)){NetworkScreen(settings){back()}};return}
     if(section=="DNS over HTTPS"){Box(Modifier.fillMaxSize().sectionEntrance(section,anchor)){GeckoDnsDialog(browser,settings){back()}};return}
     if(sheet=="Extensions"||sheet=="TranslateStore"){GeckoExtensions(browser,if(sheet=="TranslateStore")"translate" else ""){sheet=""};return}
     GlassHeaderScreen(modifier = screen.sectionEntrance(section, anchor), header={
@@ -196,7 +196,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                                     }
                                     Switch(debug,{debug=it;browser.runtime.settings.setRemoteDebuggingEnabled(it)})
                                 }
-                            }else Option(when(name){"Network"->"VPN/DNS";"Local Network Access / Nearby Devices"->"Local network access";else->name},detail(name), onOrigin = { anchor = it }){
+                            }else Option(when(name){"Network"->"VPN";"Local Network Access / Nearby Devices"->"Local network access";else->name},detail(name), onOrigin = { anchor = it }){
                                 when(name){
                                     "Set as default browser"->defaultBrowser(context)
                                     "Extensions"->sheet=name

@@ -31,19 +31,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.*
 
 @Composable
-internal fun NetworkScreen(browser: GeckoBrowser, settings: AppSettings, close: () -> Unit) {
+internal fun NetworkScreen(settings: AppSettings, close: () -> Unit) {
     val context = LocalContext.current
-    val scene = LocalScene.current
-    DisposableEffect(scene) {
-        scene.pauseWallpaperSampling = true
-        onDispose { scene.pauseWallpaperSampling = false }
-    }
     val scroll = rememberScrollState()
-    var editDns by remember { mutableStateOf(false) }
-    if (editDns) {
-        GeckoDnsDialog(browser, settings) { editDns = false }
-        return
-    }
     val network = rememberNetworkStatus()
     fun launch(action: String) {
         runCatching { context.startActivity(Intent(action)) }.onFailure {
@@ -52,18 +42,18 @@ internal fun NetworkScreen(browser: GeckoBrowser, settings: AppSettings, close: 
         }
     }
     BackHandler(onBack = close)
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column {
+    GlassHeaderScreen(Modifier, header = {
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = close) { Icon(Icons.Default.ArrowBack, "Back") }
-                Text("VPN/DNS", style = MaterialTheme.typography.titleLarge)
+                Text("VPN", style = MaterialTheme.typography.titleLarge)
             }
-            Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(16.dp),
+    }) { inset ->
+            Column(inset.fillMaxWidth().verticalScroll(scroll).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(network.summary, style = MaterialTheme.typography.titleMedium)
                 network.details?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 if (network.route == Route.PORTAL) {
-                    Text("Sign in to this network before testing VPN or DNS.")
+                    Text("Sign in to this network before using the VPN.")
                     OutlinedButton(onClick = { launch(Settings.ACTION_WIFI_SETTINGS) }) { Text("Wi-Fi settings") }
                 }
                 NetworkCard("VPN") {
@@ -74,36 +64,27 @@ internal fun NetworkScreen(browser: GeckoBrowser, settings: AppSettings, close: 
                     }
                     TextButton(onClick = { launch(Settings.ACTION_VPN_SETTINGS) }) { Text("Android VPN settings") }
                 }
-                NetworkCard("Browser DNS") {
-                    val level = settings.dnsLevel()
-                    val provider = secureResolvers.entries.firstOrNull { it.value == settings.geckoDns }?.key
-                    val mode = when (level) {
-                        "Max" -> "Provider only"
-                        "Increased" -> "System fallback allowed"
-                        "Default" -> "Automatic · encryption depends on the network"
-                        else -> "Android DNS"
-                    }
-                    Text(if (!settings.geckoEnabled) "WebView uses Android DNS"
-                        else if (settings.geckoDns.isBlank()) mode else "${provider ?: "Custom provider"} · $mode")
-                    Text("DNS over HTTPS applies to GeckoView pages. Downloads use Android networking. DNS alone does not change your IP address.",
-                        style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = { editDns = true }) { Text("Configure Secure DNS") }
-                }
-                NetworkCard("Android Private DNS") {
-                    Text(network.privateDns ?: "Status unavailable")
-                    PrivateDnsOptions(settings) { launch("android.settings.PRIVATE_DNS_SETTINGS") }
-                }
             }
-        }
     }
 }
 
 @Composable
 private fun NetworkCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            content()
+    Column(Modifier.settingsCapsule().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        content()
+    }
+}
+
+@Composable
+internal fun DeviceDnsSettings(settings: AppSettings) {
+    val context = LocalContext.current
+    NetworkCard("Android Private DNS") {
+        Text(rememberNetworkStatus().privateDns ?: "Status unavailable")
+        PrivateDnsOptions(settings) {
+            runCatching { context.startActivity(Intent("android.settings.PRIVATE_DNS_SETTINGS")) }
+                .recoverCatching { context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
+                .onFailure { Toast.makeText(context, "Open Android network settings", Toast.LENGTH_LONG).show() }
         }
     }
 }

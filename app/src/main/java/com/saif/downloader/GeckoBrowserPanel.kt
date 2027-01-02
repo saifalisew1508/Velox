@@ -171,8 +171,8 @@ fun GeckoBrowserPanel(
         }
     }
     BackHandler(!showingTabs && tab.surface == TabSurface.WEB) { browser.goBack(tab) }
-    if (dialog == "VPN/DNS") {
-        NetworkScreen(browser, settings) { detail = "" }
+    if (dialog == "VPN") {
+        NetworkScreen(settings) { detail = "" }
         return
     }
     if (dialog == "History" || dialog == "Bookmarks") {
