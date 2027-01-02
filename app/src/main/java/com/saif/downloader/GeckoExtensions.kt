@@ -232,7 +232,7 @@ fun GeckoExtensions(browser:GeckoBrowser,initial:String="",onClose:()->Unit){
                             })
                         }
                         Row{
-                            TextButton(onClick={AlertDialog.Builder(context).setTitle("Details").setMessage(listOfNotNull(meta?.name,meta?.version,ext.id,meta?.description).joinToString("\n")).setPositiveButton("Close",null).show()}){Text("Details")}
+                            TextButton(onClick={AlertDialog.Builder(context).setTitle("Details").setMessage(listOfNotNull(meta?.name,meta?.version,ext.id,meta?.description).joinToString("\n")).setPositiveButton("Close",null).show()}){Text(uiLabel("Details"))}
                             TextButton(onClick={
                                 val grants=listOfNotNull(meta?.requiredPermissions,meta?.requiredOrigins,meta?.grantedOptionalPermissions,meta?.grantedOptionalOrigins).flatMap{it.toList()}
                                 AlertDialog.Builder(context).setTitle("Permissions").setMessage(grants.distinct().joinToString("\n").ifBlank{"No permissions listed"}).setPositiveButton("Close",null).show()
@@ -244,8 +244,8 @@ fun GeckoExtensions(browser:GeckoBrowser,initial:String="",onClose:()->Unit){
                                 {e->busy=false;status=e?.message?:"Update failed."})
                         }){Text("Check for updates")}
                         Row(Modifier.horizontalScroll(rememberScrollState())){
-                            meta?.optionsPageUrl?.let{url->TextButton(onClick={browser.manageId="";browser.newTab(url);onClose()},enabled=!busy){Text("Settings")}}
-                            TextButton(enabled=!busy,onClick={AlertDialog.Builder(context).setTitle("Remove extension?").setPositiveButton("Remove"){_,_->busy=true;controller.uninstall(ext).accept({browser.manageId="";refresh()},{e->busy=false;status=e?.message?:"Remove failed"})}.setNegativeButton("Cancel",null).show()}){Text("Remove")}
+                            meta?.optionsPageUrl?.let{url->TextButton(onClick={browser.manageId="";browser.newTab(url);onClose()},enabled=!busy){Text(uiLabel("Settings"))}}
+                            TextButton(enabled=!busy,onClick={AlertDialog.Builder(context).setTitle("Remove extension?").setPositiveButton("Remove"){_,_->busy=true;controller.uninstall(ext).accept({browser.manageId="";refresh()},{e->busy=false;status=e?.message?:"Remove failed"})}.setNegativeButton("Cancel",null).show()}){Text(uiLabel("Remove"))}
                             TextButton(onClick={browser.manageId="";browser.newTab("https://addons.mozilla.org/firefox/addon/"+android.net.Uri.encode(ext.id)+"/abuse/");onClose()}){Text("Report")}
                         }
                     }
@@ -273,21 +273,21 @@ fun GeckoDnsDialog(browser:GeckoBrowser,settings:AppSettings,onClose:()->Unit){
     GlassHeaderScreen(Modifier, header = {
             Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically){
                 IconButton(onClick=onClose){Icon(Icons.Default.ArrowBack,"Back")}
-                Text("Secure DNS",Modifier.weight(1f),fontSize=21.sp)
-                TextButton(onClick=onClose){Text("Cancel")}
+                Text(uiLabel("Secure DNS"),Modifier.weight(1f),fontSize=21.sp)
+                TextButton(onClick=onClose){Text(uiLabel("Cancel"))}
                 TextButton(onClick={runCatching{
                     require(domain.isBlank()){"Add or clear the domain first"}
                     browser.applyDns(endpoint,level,exceptions)
                     onClose()
-                }.onFailure{error=it.message?:"Invalid resolver"}}){Text("Apply")}
+                }.onFailure{error=it.message?:"Invalid resolver"}}){Text(uiLabel("Apply"))}
             }
     }) { inset ->
             Column(inset.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp)){
                 if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
-                Text(if(settings.geckoEnabled)"DNS over HTTPS for GeckoView pages. Downloads and Android WebView use Android DNS." else
+                Text(if(settings.geckoEnabled)uiLabel("DNS over HTTPS for GeckoView pages. Downloads and Android WebView use Android DNS.") else
                     "WebView uses Android DNS. Switch to GeckoView in Browser engine to use these settings.",Modifier.padding(10.dp))
                 Row(Modifier.settingsCapsule().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text(if(level=="Default") "Secure DNS · Automatic" else "Use secure DNS",Modifier.weight(1f))
+                    Text(uiLabel(if(level=="Default") "Secure DNS · Automatic" else "Use secure DNS"),Modifier.weight(1f))
                     Switch(level!="Off", { enabled ->
                         level = when {
                             !enabled -> "Off"
@@ -303,7 +303,7 @@ fun GeckoDnsDialog(browser:GeckoBrowser,settings:AppSettings,onClose:()->Unit){
                         "Increased" to "Selected provider first · Allow fallback to system DNS.").forEach{(mode,desc)->
                         Row(Modifier.settingsCapsule().clickable{level=mode}.padding(horizontal=14.dp),verticalAlignment=Alignment.CenterVertically){
                             RadioButton(level==mode,null)
-                            Text("$mode · $desc",Modifier.padding(start=12.dp),style=MaterialTheme.typography.bodyMedium)
+                            Text(uiLabel(mode)+" · "+uiLabel(desc),Modifier.padding(start=12.dp),style=MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }else Text("Android handles DNS lookups.",Modifier.padding(12.dp))
@@ -311,14 +311,14 @@ fun GeckoDnsDialog(browser:GeckoBrowser,settings:AppSettings,onClose:()->Unit){
                     var expanded by remember{mutableStateOf(false)}
                     Box{
                         OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()){
-                            Text(if(other)"Custom provider" else providers.entries.firstOrNull{it.value==endpoint}?.key?:"Provider")
+                            Text(if(other)uiLabel("Custom provider") else providers.entries.firstOrNull{it.value==endpoint}?.key?:"Provider")
                             Icon(Icons.Default.ArrowDropDown,"Choose provider")
                         }
                         DropdownMenu(expanded,{expanded=false}){
                             providers.forEach{(title,url)->
                                 DropdownMenuItem(text={Text(title)},onClick={endpoint=url;other=false;expanded=false;error=""})
                             }
-                            DropdownMenuItem(text={Text("Custom provider")},onClick={other=true;expanded=false;error=""})
+                            DropdownMenuItem(text={Text(uiLabel("Custom provider"))},onClick={other=true;expanded=false;error=""})
                         }
                     }
                     if(other)OutlinedTextField(endpoint,{endpoint=it;error=""},label={Text("DNS hostname or HTTPS URL")},supportingText={Text("A hostname uses https://host/dns-query. For a custom path, enter the full URL.")},singleLine=true)
@@ -336,20 +336,20 @@ fun GeckoDnsDialog(browser:GeckoBrowser,settings:AppSettings,onClose:()->Unit){
                                 if(success)tested=target else error="No valid DNS reply. Check the URL or network."
                             }
                         }
-                    }){Text(if(testing)"Testing…" else "Test provider")}
+                    }){Text(if(testing)"Testing…" else uiLabel("Test provider"))}
                     if(tested.isNotBlank()&&tested==endpoint)Text("Verified DNS reply · ${latency} ms")
                 }
                 if (settings.geckoEnabled) BrowserDnsCheck(browser)
                 if(level!="Off"){
-                Text("Exceptions",Modifier.padding(12.dp))
-                Text("These domains use system DNS, even in Max mode.")
-                OutlinedTextField(domain,{domain=it;error=""},label={Text("Domain")},singleLine=true)
+                Text(uiLabel("Exceptions"),Modifier.padding(12.dp))
+                Text(uiLabel("These domains use system DNS, even in Max mode."))
+                OutlinedTextField(domain,{domain=it;error=""},label={Text(uiLabel("Domain"))},singleLine=true)
                 TextButton(onClick={
                     val host=domain.trim().lowercase()
                     if(host.isEmpty() || host.any{it !in "abcdefghijklmnopqrstuvwxyz0123456789.-"} ||
                         !validDnsException(host) || exceptions.size>=100)error="Enter a valid domain (limit 100)"
                     else{exceptions=(exceptions+host).distinct();domain="";error=""}
-                }){Text("Add exception")}
+                }){Text(uiLabel("Add exception"))}
                 exceptions.forEach{h->TextButton(onClick={exceptions=exceptions-h}){Text("Remove · $h")}}
                 }
                 DeviceDnsSettings(settings)

@@ -113,12 +113,12 @@ internal fun SiteDownload(browser:GeckoBrowser,response:WebResponse,onQueued:()-
     val length=response.fullLength()?:-1L
     val size=if(length>0)" · "+android.text.format.Formatter.formatFileSize(context,length) else ""
     fun cancel(){response.discardBody();browser.attachment=null;browser.attachmentTab=null}
-    AlertDialog(onDismissRequest={cancel()},title={Text("Download file?")},text={
+    AlertDialog(onDismissRequest={cancel()},title={Text(uiLabel("Download file?"))},text={
         Column {
             Text(name+size+"\n"+Uri.parse(response.uri).host.orEmpty()+"\n"+settings.destinationLabel())
             if (usesHttp(response.uri)) Text(HTTP_DOWNLOAD_WARNING, color = MaterialTheme.colorScheme.error)
         }
-    },dismissButton={TextButton(onClick={cancel()}){Text("Cancel")}},confirmButton={
+    },dismissButton={TextButton(onClick={cancel()}){Text(uiLabel("Cancel"))}},confirmButton={
         TextButton(onClick={
             if(browser.attachment!==response)return@TextButton
             val cm=context.getSystemService(android.net.ConnectivityManager::class.java)
@@ -141,6 +141,6 @@ internal fun SiteDownload(browser:GeckoBrowser,response:WebResponse,onQueued:()-
                     }
                 }
             }
-        }){Text("Download")}
+        }){Text(uiLabel("Download"))}
     })
 }

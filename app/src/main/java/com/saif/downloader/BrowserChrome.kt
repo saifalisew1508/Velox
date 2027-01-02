@@ -158,7 +158,7 @@ internal fun BrowserChrome(
                     Modifier.verticalScroll(rememberScrollState()),
                 )
             },
-            confirmButton = { TextButton(onClick = { open("") }) { Text("Close") } },
+            confirmButton = { TextButton(onClick = { open("") }) { Text(uiLabel("Close")) } },
         )
     if (
         translate &&
@@ -262,7 +262,7 @@ internal fun BrowserChrome(
                         ) {
                             FrostPanel(Modifier.fillMaxWidth(), 28) {
                                 Column(Modifier.padding(10.dp)) {
-                                    Text("This time search in", Modifier.padding(16.dp))
+                                    Text(uiLabel("This time search in"), Modifier.padding(16.dp))
                                     (searchEngines.keys.filter {
                                             it == settings.defaultEngine(tab.privateMode) ||
                                                 settings.flag("show_" + it, defaultProviderVisibility(it, searchEngines[it]))
@@ -329,8 +329,8 @@ internal fun BrowserChrome(
                             Box {
                                 if (address.isEmpty())
                                     Text(
-                                        if (editing) "Search $engine or type URL"
-                                        else if (engine == "Google") "Search" else engine,
+                                        if (editing) uiLabel("Search %s or type URL").replace("%s", engine)
+                                        else if (engine == "Google") uiLabel("Search") else engine,
                                         color = colors.onSurfaceVariant,
                                         maxLines = 1,
                                     )
@@ -361,7 +361,7 @@ internal fun BrowserChrome(
                             contentPadding = PaddingValues(0.dp),
                             modifier = Modifier.width(48.dp),
                         ) {
-                            Text("Go")
+                            Text(uiLabel("Go"))
                         }
                     else if ((home || editing) && settings.toolEnabled("voice"))
                         IconButton(onClick = voice) {
@@ -472,7 +472,7 @@ internal fun BrowserChrome(
                         focus.clearFocus(force = true)
                         open("Menu")
                     }) {
-                        Icon(Icons.Default.MoreVert, "Browser menu", tint = tint)
+                        Icon(Icons.Default.MoreVert, uiLabel("Browser menu"), tint = tint)
                     }
             }
         }
@@ -547,13 +547,13 @@ internal fun BrowserChrome(
                     },
                     Modifier.weight(1f),
                     singleLine = true,
-                    placeholder = { Text("Find in page") },
+                    placeholder = { Text(uiLabel("Find in page")) },
                 )
                 TextButton(
                     onClick = { tab.session.finder.find(query, 0) },
                     enabled = query.isNotBlank(),
                 ) {
-                    Text("Next")
+                    Text(uiLabel("Next"))
                 }
                 IconButton(onClick = { open("") }) { Icon(Icons.Default.Close, "Close") }
             }

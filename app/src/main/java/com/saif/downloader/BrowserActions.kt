@@ -68,7 +68,7 @@ internal fun LanguagePicker(settings:AppSettings,browser:GeckoBrowser){
     var selected by remember{mutableStateOf(settings.choice("language","System"))}
     var query by remember{mutableStateOf("")}
     OutlinedTextField(query,{query=it},Modifier.fillMaxWidth().padding(12.dp),
-        label={Text("Search languages")},singleLine=true)
+        label={Text(uiLabel("Search languages"))},singleLine=true)
     val results=languages.filter{(code,label)->label.contains(query.trim(),true)||code.startsWith(query.trim(),true)}
     var limit by remember(query){mutableIntStateOf(30)}
     (listOf("System" to "Follow device")+results.take(limit)).forEach{(code,label)->
@@ -81,7 +81,7 @@ internal fun LanguagePicker(settings:AppSettings,browser:GeckoBrowser){
             Text(label,Modifier.padding(start=12.dp))
         }
     }
-    if(results.size>limit)TextButton(onClick={limit+=30}){Text("Show more languages")}
+    if(results.size>limit)TextButton(onClick={limit+=30}){Text(uiLabel("Show more languages"))}
 }
 
 @Composable
@@ -137,5 +137,5 @@ internal fun SiteExceptions(browser:GeckoBrowser, trackingOnly:Boolean=false){
             storage.clearData(org.mozilla.geckoview.StorageController.ClearFlags.SITE_SETTINGS)
                 .accept({revision++},{status="Reset failed."})
         }){Text("Reset all")}},
-        dismissButton={TextButton(onClick={confirm=false}){Text("Cancel")}})
+        dismissButton={TextButton(onClick={confirm=false}){Text(uiLabel("Cancel"))}})
 }

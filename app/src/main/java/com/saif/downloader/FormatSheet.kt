@@ -88,7 +88,7 @@ internal fun FormatSheet(
                     if (notice.isNotEmpty()) TextButton(onClick = {
                         timeout = false
                         browser.navigate(sharedVideoPage("https://youtu.be/$requestedId"))
-                    }) { Text("Retry") }
+                    }) { Text(uiLabel("Retry")) }
                 }
                 if (youtubeId(tab.url) == requestedId && tab.videoPresent && tab.formatStatus in setOf("", "missing")) {
                     TextButton(onClick = scanPage) { Text("Check media playing on this page") }
@@ -202,8 +202,8 @@ internal fun FormatSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Save only with permission. ≈ means estimated.", Modifier.weight(1f),
                         style = MaterialTheme.typography.labelSmall)
-                    TextButton(onClick = { browser.reload(); error = "" }) { Text("Refresh") }
-                    TextButton(onClick = close) { Text("Close") }
+                    TextButton(onClick = { browser.reload(); error = "" }) { Text(uiLabel("Refresh")) }
+                    TextButton(onClick = close) { Text(uiLabel("Close")) }
                 }
             }
         }

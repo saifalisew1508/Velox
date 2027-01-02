@@ -90,7 +90,7 @@ internal fun BrowserMenu(
             if (name == "Downloads") DownloadGlyph(tint) else Icon(icon, null, tint = tint)
             Spacer(Modifier.height(5.dp))
             Text(
-                name,
+                uiLabel(name),
                 style = MaterialTheme.typography.labelSmall,
                 color = tint,
                 maxLines = 1,
@@ -114,17 +114,17 @@ internal fun BrowserMenu(
         ) {
             Icon(icon, null, tint = colors.onSurfaceVariant)
             Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                Text(name, style = MaterialTheme.typography.titleMedium)
+                Text(uiLabel(name), style = MaterialTheme.typography.titleMedium)
                 if (detail.isNotBlank())
                     Text(
-                        detail,
+                        uiLabel(detail),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
             }
-            if (name == "Desktop site") Text(if (tab.desktop) "On" else "Off")
+            if (name == "Desktop site") Text(uiLabel(if (tab.desktop) "On" else "Off"))
             if (name == "More")
                 Icon(
                     if (more) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
@@ -171,10 +171,10 @@ internal fun BrowserMenu(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "Make Velox your default",
+                                uiLabel("Make Velox your default"),
                                 style = MaterialTheme.typography.titleMedium,
                             )
-                            Text("Open links in Velox", style = MaterialTheme.typography.bodySmall)
+                            Text(uiLabel("Open links in Velox"), style = MaterialTheme.typography.bodySmall)
                         }
                         coil.compose.AsyncImage(
                             R.drawable.velox,

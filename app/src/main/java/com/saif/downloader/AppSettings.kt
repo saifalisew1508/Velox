@@ -18,6 +18,15 @@ import kotlinx.coroutines.withContext
 
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("downloader_settings",Context.MODE_PRIVATE)
+    var appLanguage by mutableStateOf(choice("appLanguage", "System").takeIf { it in appLanguages } ?: "System")
+        private set
+
+    fun selectAppLanguage(code: String) {
+        require(code in appLanguages)
+        choose("appLanguage", code)
+        appLanguage = code
+    }
+
     init {
         if(!prefs.getBoolean("starterSites25",false)){
             val sites=listOf("https://www.google.com","https://www.cricbuzz.com","https://www.facebook.com",
@@ -180,7 +189,7 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                 val packageManager=context.packageManager
                 fun iconComponent(name:String)=android.content.ComponentName(context,context.packageName+".Velox"+name)
                 var ice by remember{mutableStateOf(packageManager.getComponentEnabledSetting(iconComponent("Ice")) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED)}
-                Text("App icon",style=MaterialTheme.typography.titleMedium)
+                Text(uiLabel("App icon"),style=MaterialTheme.typography.titleMedium)
                 Row{
                     listOf("Default","Ice").forEach{label->
                         val light=label=="Ice"
@@ -215,7 +224,7 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                     Box(Modifier.fillMaxWidth().padding(vertical=8.dp).glassMotion().lens(30).padding(18.dp),
                         contentAlignment=Alignment.Center){Text("Velox  ·  Glass preview",style=MaterialTheme.typography.titleMedium)}
                     Row(verticalAlignment=Alignment.CenterVertically){
-                        Text("Transparency · "+optics.transparency.toInt()+"%",Modifier.weight(1f))
+                        Text(uiLabel("Transparency")+" · "+optics.transparency.toInt()+"%",Modifier.weight(1f))
                         TextButton(onClick={
                             optics.transparency=100f;optics.blur=0f
                             settings.choose("glassTransparency","100");settings.choose("glassBlur","0")
@@ -223,26 +232,26 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                     }
                     Slider(value=optics.transparency,onValueChange={optics.transparency=it.toInt().toFloat()},
                         valueRange=0f..100f,onValueChangeFinished={settings.choose("glassTransparency",optics.transparency.toInt().toString())})
-                    Text("Background blur · "+optics.backgroundBlur.toInt()+" dp")
+                    Text(uiLabel("Background blur")+" · "+optics.backgroundBlur.toInt()+" dp")
                     Slider(value=optics.backgroundBlur,onValueChange={optics.backgroundBlur=it.toInt().toFloat()},
                         valueRange=0f..32f,steps=31,enabled=api>=31,
                         onValueChangeFinished={settings.choose("backgroundBlur",optics.backgroundBlur.toInt().toString())})
-                    Text("Liquid glass blur · "+optics.blur.toInt()+" dp")
+                    Text(uiLabel("Liquid glass blur")+" · "+optics.blur.toInt()+" dp")
                     Slider(value=optics.blur,onValueChange={optics.blur=it.toInt().toFloat()},valueRange=0f..24f,steps=23,
                         enabled=api>=31,onValueChangeFinished={settings.choose("glassBlur",optics.blur.toInt().toString())})
-                    Text("Refraction · "+optics.refraction.toInt()+"%")
+                    Text(uiLabel("Refraction")+" · "+optics.refraction.toInt()+"%")
                     Slider(value=optics.refraction,onValueChange={optics.refraction=it.toInt().toFloat()},valueRange=0f..100f,
                         enabled=api>=33,onValueChangeFinished={settings.choose("glassBend",optics.refraction.toInt().toString())})
-                    Text("Color separation · "+optics.dispersion.toInt()+"%")
+                    Text(uiLabel("Color separation")+" · "+optics.dispersion.toInt()+"%")
                     Slider(value=optics.dispersion,onValueChange={optics.dispersion=it.toInt().toFloat()},valueRange=0f..100f,
                         enabled=api>=33,onValueChangeFinished={settings.choose("glassDispersion",optics.dispersion.toInt().toString())})
-                    Text("Edge thickness · "+(optics.edge.toInt()/10f)+" dp")
+                    Text(uiLabel("Edge thickness")+" · "+(optics.edge.toInt()/10f)+" dp")
                     Slider(value=optics.edge,onValueChange={optics.edge=it.toInt().toFloat()},valueRange=0f..35f,steps=34,
                         onValueChangeFinished={settings.choose("glassEdge",optics.edge.toInt().toString())})
-                    Text("Glass depth · "+optics.depth.toInt()+"%")
+                    Text(uiLabel("Glass depth")+" · "+optics.depth.toInt()+"%")
                     Slider(value=optics.depth,onValueChange={optics.depth=it.toInt().toFloat()},valueRange=0f..100f,
                         onValueChangeFinished={settings.choose("glassDepth",optics.depth.toInt().toString())})
-                    Text("Shine · "+optics.shine.toInt()+"%")
+                    Text(uiLabel("Shine")+" · "+optics.shine.toInt()+"%")
                     Slider(value=optics.shine,onValueChange={optics.shine=it.toInt().toFloat()},valueRange=0f..100f,
                         onValueChangeFinished={settings.choose("glassShine",optics.shine.toInt().toString())})
                     if(api<33)Text("Blur requires Android 12. Refraction requires Android 13.",style=MaterialTheme.typography.bodySmall)
@@ -253,21 +262,21 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                         settings.choose("glassTransparency","100");settings.choose("glassEdge","5");settings.choose("glassShine","82")
                         optics.blur=0f;optics.refraction=85f;optics.depth=78f;settings.choose("glassDepth","78")
                         settings.choose("glassBlur","0");settings.choose("glassBend","85")
-                    }){Text("Reset glass effects")}
+                    }){Text(uiLabel("Reset glass effects"))}
                 }
                 HorizontalDivider()
-                Text("Appearance",style=MaterialTheme.typography.titleLarge)
+                Text(uiLabel("Appearance"),style=MaterialTheme.typography.titleLarge)
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    listOf("System","Light","Dark").forEach { FilterChip(theme==it,{onTheme(it)},{Text(it)}) }
+                    listOf("System","Light","Dark").forEach { FilterChip(theme==it,{onTheme(it)},{Text(uiLabel(it))}) }
                 }
                 @Composable fun choices(title:String,key:String,items:List<String>,default:String=items.first()){
                     var selected by remember(key){mutableStateOf(settings.choice(key,default))}
                     HorizontalDivider()
-                    Text(title,style=MaterialTheme.typography.titleMedium)
+                    Text(uiLabel(title),style=MaterialTheme.typography.titleMedium)
                     items.forEach{item->
                         Row(Modifier.fillMaxWidth().clickable{selected=item;settings.choose(key,item)}.padding(vertical=10.dp)){
                             RadioButton(selected==item,null)
-                            Text(item,Modifier.padding(start=14.dp))
+                            Text(uiLabel(item),Modifier.padding(start=14.dp))
                         }
                     }
                 }
@@ -277,7 +286,7 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                 choices("Toolbar layout","layoutBar",listOf("Simple","Expanded"))
                 choices("Toolbar shortcut","actionBar",listOf("New tab","Share","Add bookmark","Translate","Homepage","Back","Summarize page","None").filter{when(it){"Translate"->settings.toolEnabled("translations");"Summarize page"->settings.toolEnabled("summaries");else->true}})
                 HorizontalDivider()
-                Text("Gestures",style=MaterialTheme.typography.titleMedium)
+                Text(uiLabel("Gestures"),style=MaterialTheme.typography.titleMedium)
                 if(settings.toolEnabled("summaries")){
                     var shake by remember{mutableStateOf(settings.flag("shake",false))}
                     StoredToggle("Shake to summarize","Show local page highlights",shake){
@@ -292,7 +301,7 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
             }
             "Browser engine"->{
                 var useGecko by remember{mutableStateOf(settings.geckoEnabled)}
-                Text("Browser engine",style=MaterialTheme.typography.titleLarge)
+                Text(uiLabel("Browser engine"),style=MaterialTheme.typography.titleLarge)
                 listOf(true,false).forEach{mode->
                     Row(Modifier.fillMaxWidth().clickable{settings.geckoEnabled=mode;useGecko=mode;onBrowserEngine(mode)}.padding(vertical=14.dp)){
                         RadioButton(useGecko==mode,null)
@@ -353,7 +362,7 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                 allowed.forEach{host->
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Text(host,Modifier.weight(1f))
-                        TextButton(onClick={allowed=allowed-host;settings.save("ad_exceptions",allowed)}){Text("Remove")}
+                        TextButton(onClick={allowed=allowed-host;settings.save("ad_exceptions",allowed)}){Text(uiLabel("Remove"))}
                     }
                 }
                 Text("Filter lists",style=MaterialTheme.typography.titleMedium)
@@ -386,7 +395,7 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                 }
                 OutlinedTextField(domain,{domain=it},label={Text("Custom blocked domain")},singleLine=true,modifier=Modifier.fillMaxWidth())
                 TextButton(onClick={val h=AdBlock.host(if(domain.contains("://"))domain else "https://"+domain);if(h.isNotBlank()){custom=(custom+h).distinct();settings.save("ad_custom",custom);domain=""}},enabled=domain.isNotBlank()){Text("Add domain")}
-                custom.forEach{h->Row(verticalAlignment=Alignment.CenterVertically){Text(h,Modifier.weight(1f));TextButton(onClick={custom=custom-h;settings.save("ad_custom",custom)}){Text("Remove")}}}
+                custom.forEach{h->Row(verticalAlignment=Alignment.CenterVertically){Text(h,Modifier.weight(1f));TextButton(onClick={custom=custom-h;settings.save("ad_custom",custom)}){Text(uiLabel("Remove"))}}}
                 HorizontalDivider()
                 }
             }
@@ -400,14 +409,14 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                 TextButton(onClick={onClearSites();notice="Site data, cache and open tabs cleared"}){Text("Clear all sites")}
             }
             "Feedback"->{
-                TextButton(onClick={runCatching{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/saifalisew1508/Velox/issues/new")))}}){Text("Feedback")}
+                TextButton(onClick={runCatching{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/saifalisew1508/Velox/issues/new")))}}){Text(uiLabel("Feedback"))}
             }
         }
         if(notice.isNotEmpty())Text(notice)
     }
     if(locationDialog){
         var selected by remember{mutableStateOf(settings.destination())}
-        AlertDialog(onDismissRequest={locationDialog=false},title={Text("Download location")},text={
+        AlertDialog(onDismissRequest={locationDialog=false},title={Text(uiLabel("Download location"))},text={
             Column{
                 for(option in listOf("In-app","External storage","Media library")){
                     val external=option=="External storage"
@@ -431,8 +440,8 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                     }
                 }
             }
-        },confirmButton={Button(onClick={settings.setDestination(selected);destination=settings.destinationLabel();locationDialog=false}){Text("Save")}},
-        dismissButton={TextButton(onClick={locationDialog=false}){Text("Cancel")}})
+        },confirmButton={Button(onClick={settings.setDestination(selected);destination=settings.destinationLabel();locationDialog=false}){Text(uiLabel("Save"))}},
+        dismissButton={TextButton(onClick={locationDialog=false}){Text(uiLabel("Cancel"))}})
     }
 }
 
@@ -445,7 +454,7 @@ private fun StoredToggle(title:String,description:String,initial:Boolean,save:(B
 @Composable
 private fun PreferenceRow(title:String,description:String,checked:Boolean,onChange:(Boolean)->Unit) {
     Row(Modifier.settingsCapsule().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f)) {Text(title,style=MaterialTheme.typography.titleMedium);if(description.isNotBlank())Text(description,style=MaterialTheme.typography.bodySmall)}
+        Column(Modifier.weight(1f)) {Text(uiLabel(title),style=MaterialTheme.typography.titleMedium);if(description.isNotBlank())Text(uiLabel(description),style=MaterialTheme.typography.bodySmall)}
         Switch(checked=checked,onCheckedChange=onChange)
     }
 }

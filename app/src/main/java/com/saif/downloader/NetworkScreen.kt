@@ -62,7 +62,7 @@ internal fun NetworkScreen(settings: AppSettings, close: () -> Unit) {
                     } else {
                         Text("Use Android VPN settings on this device. In-app profiles require Android 11 and IPsec tunnel support.")
                     }
-                    TextButton(onClick = { launch(Settings.ACTION_VPN_SETTINGS) }) { Text("Android VPN settings") }
+                    TextButton(onClick = { launch(Settings.ACTION_VPN_SETTINGS) }) { Text(uiLabel("Android VPN settings")) }
                 }
             }
     }
@@ -71,7 +71,7 @@ internal fun NetworkScreen(settings: AppSettings, close: () -> Unit) {
 @Composable
 private fun NetworkCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.settingsCapsule().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Text(uiLabel(title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         content()
     }
 }
@@ -98,17 +98,17 @@ private fun PrivateDnsOptions(settings: AppSettings, launch: () -> Unit) {
     var host by remember { mutableStateOf(settings.dnsHostname) }
     var copied by remember(host) { mutableStateOf(false) }
     val valid = remember(host) { runCatching { networkHost(host) }.getOrNull() }
-    Text("Copy a DNS-over-TLS hostname, then paste and save it in Android settings. This affects the device.",
+    Text(uiLabel("Copy a DNS-over-TLS hostname, then paste and save it in Android settings. This affects the device."),
         style = MaterialTheme.typography.bodySmall)
     Box {
-        TextButton(onClick = { expanded = true }) { Text("Choose a provider") }
+        TextButton(onClick = { expanded = true }) { Text(uiLabel("Choose a provider")) }
         DropdownMenu(expanded, { expanded = false }) {
             providers.forEach { (name, value) ->
                 DropdownMenuItem(text = { Text(name) }, onClick = { host = value; expanded = false })
             }
         }
     }
-    OutlinedTextField(host, { host = it }, Modifier.fillMaxWidth(), label = { Text("Provider hostname") },
+    OutlinedTextField(host, { host = it }, Modifier.fillMaxWidth(), label = { Text(uiLabel("Provider hostname")) },
         singleLine = true, isError = valid == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
     TextButton(enabled = valid != null, onClick = {
         if (valid != null) {
@@ -116,8 +116,8 @@ private fun PrivateDnsOptions(settings: AppSettings, launch: () -> Unit) {
             clipboard.setText(AnnotatedString(valid))
             copied = true
         }
-    }) { Text(if (copied) "Hostname copied" else "Copy hostname") }
-    OutlinedButton(onClick = launch) { Text("Open Private DNS settings") }
+    }) { Text(uiLabel(if (copied) "Hostname copied" else "Copy hostname")) }
+    OutlinedButton(onClick = launch) { Text(uiLabel("Open Private DNS settings")) }
 }
 
 @RequiresApi(30)
@@ -198,16 +198,16 @@ private fun VpnControls(settings: AppSettings, network: NetworkStatus) {
         }
     }
 
-    Text("Use an IKEv2 provider with username and password. Android routes device traffic through the VPN, which can replace another active VPN.",
+    Text(uiLabel("Use an IKEv2 provider with username and password. Android routes device traffic through the VPN, which can replace another active VPN."),
         style = MaterialTheme.typography.bodySmall)
     if (host.isEmpty()) {
-        Button(enabled = !busy, onClick = { editing = true }) { Text("Add VPN profile") }
+        Button(enabled = !busy, onClick = { editing = true }) { Text(uiLabel("Add VPN profile")) }
     } else {
         Text(host, style = MaterialTheme.typography.titleSmall)
         Text(state.label, color = if (state == Tunnel.ERROR) MaterialTheme.colorScheme.error else LocalContentColor.current)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (state != Tunnel.UP && state != Tunnel.STARTING) {
-                Button(enabled = !busy, onClick = { operate { requestConnection() } }) { Text("Connect") }
+                Button(enabled = !busy, onClick = { operate { requestConnection() } }) { Text(uiLabel("Connect")) }
             }
             if (state == Tunnel.UP || state == Tunnel.STARTING || state == Tunnel.UNKNOWN) {
                 OutlinedButton(enabled = !busy, onClick = {
@@ -215,10 +215,10 @@ private fun VpnControls(settings: AppSettings, network: NetworkStatus) {
                         withContext(Dispatchers.IO) { vpn.stop() }
                         notice = "Disconnect requested."
                     }
-                }) { Text("Disconnect") }
+                }) { Text(uiLabel("Disconnect")) }
             }
         }
-        TextButton(enabled = !busy, onClick = { removing = true }) { Text("Remove profile") }
+        TextButton(enabled = !busy, onClick = { removing = true }) { Text(uiLabel("Remove profile")) }
     }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (notice.isNotBlank()) {
@@ -235,7 +235,7 @@ private fun VpnControls(settings: AppSettings, network: NetworkStatus) {
     if (removing) AlertDialog(onDismissRequest = { removing = false },
         title = { Text("Remove VPN profile?") },
         text = { Text("This disconnects the Velox VPN and removes its saved credentials from Android.") },
-        dismissButton = { TextButton(onClick = { removing = false }) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = { removing = false }) { Text(uiLabel("Cancel")) } },
         confirmButton = {
             TextButton(onClick = {
                 removing = false
@@ -244,7 +244,7 @@ private fun VpnControls(settings: AppSettings, network: NetworkStatus) {
                     state = Tunnel.IDLE
                     notice = "Profile removed."
                 }
-            }) { Text("Remove") }
+            }) { Text(uiLabel("Remove")) }
         })
 }
 
@@ -264,13 +264,13 @@ private fun VpnEditor(close: () -> Unit, save: (String, String, String, String) 
                 OutlinedTextField(server, { server = it }, singleLine = true, label = { Text("Server hostname") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
                 OutlinedTextField(identity, { identity = it }, singleLine = true, label = { Text("IKE identity") })
-                OutlinedTextField(user, { user = it }, singleLine = true, label = { Text("Username") })
-                OutlinedTextField(password, { password = it }, singleLine = true, label = { Text("Password") },
+                OutlinedTextField(user, { user = it }, singleLine = true, label = { Text(uiLabel("Username")) })
+                OutlinedTextField(password, { password = it }, singleLine = true, label = { Text(uiLabel("Password")) },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             }
-        }, dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
+        }, dismissButton = { TextButton(onClick = close) { Text(uiLabel("Cancel")) } },
         confirmButton = {
             TextButton(onClick = {
                 try {
@@ -281,6 +281,6 @@ private fun VpnEditor(close: () -> Unit, save: (String, String, String, String) 
                 } catch (invalid: IllegalArgumentException) {
                     error = invalid.message.orEmpty()
                 }
-            }) { Text("Save and connect") }
+            }) { Text(uiLabel("Save and connect")) }
         })
 }

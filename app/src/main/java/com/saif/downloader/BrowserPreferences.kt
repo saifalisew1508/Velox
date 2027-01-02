@@ -62,8 +62,8 @@ private fun Option(label:String, detail:String="", onOrigin: ((Float) -> Unit)? 
         onOrigin?.invoke(center[0])
         click()
     }.padding(horizontal=18.dp),verticalArrangement=Arrangement.Center){
-        Text(label,style=MaterialTheme.typography.bodyLarge,maxLines=if(detail.isBlank())2 else 1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        if(detail.isNotBlank())Text(detail,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
+        Text(uiLabel(label),style=MaterialTheme.typography.bodyLarge,maxLines=if(detail.isBlank())2 else 1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        if(detail.isNotBlank())Text(uiLabel(detail),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
@@ -71,6 +71,7 @@ private fun Option(label:String, detail:String="", onOrigin: ((Float) -> Unit)? 
 @Composable
 internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoBrowser,exit:()->Unit,legacy:@Composable (String)->Unit){
     val context=LocalContext.current
+    val labels = LocalLabels.current
     var section by rememberSaveable{mutableStateOf(browser.startSection)}
     LaunchedEffect(Unit){browser.startSection=""}
     var searching by rememberSaveable{mutableStateOf(false)}
@@ -120,10 +121,10 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
         "Backup and restore"->"Export or merge bookmarks and shortcuts"
         "About Velox"->"Version, updates and licenses"
         "Search"->settings.defaultEngine()
-        "Tabs"->if(settings.restoreTabs)"Close · "+settings.choice("expire","Manually") else "Start fresh"
+        "Tabs"->if(settings.restoreTabs)listOf("Close", settings.choice("expire","Manually")).joinToString(" · ") { labels[it] ?: it } else "Start fresh"
         "Homepage"->if(settings.flag("private_start",false))"Private tab" else if(settings.restoreTabs)settings.openingScreen() else "Homepage"
         "Customize"->theme
-        "Language"->settings.choice("language","System").let{if(it=="System")it else java.util.Locale.forLanguageTag(it).displayName}
+        "Language"->appLanguageName(settings.appLanguage)
         "HTTPS-Only Mode"->settings.httpsMode
         "Enhanced Tracking Protection"->settings.choice("protection","Standard")
         "DNS over HTTPS"->if(!settings.geckoEnabled)"Use GeckoView for secure DNS" else settings.dnsLevel()+ (Uri.parse(settings.geckoDns).host?.let{" · $it"}?:"")
@@ -138,7 +139,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
     @Composable fun toggle(label:String,key:String,default:Boolean=false,save:(Boolean)->Unit={settings.setFlag(key,it)}){
         var checked by remember(key){mutableStateOf(settings.flag(key,default))}
         Row(Modifier.settingsCapsule().padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically){
-            Text(label,Modifier.weight(1f))
+            Text(uiLabel(label),Modifier.weight(1f))
             Switch(checked,{checked=it;save(it)})
         }
     }
@@ -150,7 +151,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
             }.padding(horizontal=18.dp,vertical=16.dp),verticalAlignment=Alignment.CenterVertically){
                 RadioButton(selected=current==value,onClick=null)
                 Spacer(Modifier.width(16.dp))
-                Text(if(key=="zoom"&&value!="System")value+"%" else if(key=="language"&&value!="System")java.util.Locale.forLanguageTag(value).displayName else value)
+                Text(if(key=="zoom"&&value!="System")value+"%" else if(key=="language"&&value!="System")java.util.Locale.forLanguageTag(value).displayName else uiLabel(value))
             }
         }
     }
@@ -161,10 +162,10 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
         Row(Modifier.fillMaxWidth().heightIn(min=62.dp).padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick={back()}){Icon(Icons.Default.ArrowBack,"Back")}
             if(searching&&section.isBlank()){
-                OutlinedTextField(query,{query=it},Modifier.weight(1f),placeholder={Text("Search settings")},singleLine=true)
+                OutlinedTextField(query,{query=it},Modifier.weight(1f),placeholder={Text(uiLabel("Search settings"))},singleLine=true)
                 IconButton(onClick={query="";searching=false}){Icon(Icons.Default.Close,"Close search")}
             }else{
-                Text(section.ifBlank{"Settings"},Modifier.weight(1f).padding(horizontal=8.dp),style=MaterialTheme.typography.headlineSmall)
+                Text(uiLabel(if(section=="Network") "VPN" else section.ifBlank{"Settings"}),Modifier.weight(1f).padding(horizontal=8.dp),style=MaterialTheme.typography.headlineSmall)
                 if(section.isEmpty())IconButton(onClick={searching=true}){Icon(Icons.Default.Search,"Search settings")}
             }
         }
@@ -175,11 +176,11 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                 if(query.isBlank())Option("Move data between devices","Back up bookmarks and shortcuts, including regular tabs as bookmarks"){section="Backup and restore"}
                 val visibleGroups=groups
                 visibleGroups.forEach{(heading,entries)->
-                    val visible=entries.filter{(query.isNotBlank() || it!="Backup and restore") && (heading+" "+it+" "+searchTerms[it].orEmpty()+" "+detail(it)+if(it=="DNS over HTTPS")" Secure DNS" else if(it=="Ad blocking")" ad blocker adblocker" else "").contains(query.trim(),true)}
+                    val visible=entries.filter{(query.isNotBlank() || it!="Backup and restore") && (labels[heading].orEmpty()+" "+labels[it].orEmpty()+" "+(if(it=="Network") "VPN " else "")+heading+" "+it+" "+searchTerms[it].orEmpty()+" "+detail(it)+if(it=="DNS over HTTPS")" Secure DNS" else if(it=="Ad blocking")" ad blocker adblocker" else "").contains(query.trim(),true)}
                     matches+=visible.size
                     if(visible.isNotEmpty()){
                         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
-                        Text(heading,Modifier.padding(18.dp),style=MaterialTheme.typography.labelLarge)
+                        Text(uiLabel(heading),Modifier.padding(18.dp),style=MaterialTheme.typography.labelLarge)
                         visible.forEach{name->
                             if(name=="Set as default browser"){
                                 val roles=context.getSystemService(android.app.role.RoleManager::class.java)
@@ -191,8 +192,8 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                                 var debug by remember{mutableStateOf(browser.runtime.settings.getRemoteDebuggingEnabled())}
                                 Row(Modifier.settingsCapsule().padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically){
                                     Column(Modifier.weight(1f)){
-                                        Text(name,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                        Text("Inspect tabs from a computer",style=MaterialTheme.typography.bodyMedium)
+                                        Text(uiLabel(name),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                        Text(uiLabel("Inspect tabs from a computer"),style=MaterialTheme.typography.bodyMedium)
                                     }
                                     Switch(debug,{debug=it;browser.runtime.settings.setRemoteDebuggingEnabled(it)})
                                 }
@@ -208,7 +209,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         }
                     }
                 }
-                if(matches==0)Text("No settings found",Modifier.padding(18.dp))
+                if(matches==0)Text(uiLabel("No settings found"),Modifier.padding(18.dp))
             }
         }else key(section){
             if(section in listOf("Download Settings","Feedback","Browser engine","Ad blocking","Customize","Auto convert to MP4") || (section=="Delete browsing data" && !settings.geckoEnabled)){
@@ -244,7 +245,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                                     settings.setFlag("siteIsolation",value)
                                     pending=null
                                 }){Text("Save for next restart")}},
-                                dismissButton={TextButton(onClick={pending=null}){Text("Cancel")}})
+                                dismissButton={TextButton(onClick={pending=null}){Text(uiLabel("Cancel"))}})
                         }
                         Text("Request separate website processes on the next full app restart. Turning this off restores the Gecko default. May use more memory.",Modifier.padding(16.dp))
                         Text("Parallel media checks",Modifier.padding(18.dp),style=MaterialTheme.typography.titleMedium)
@@ -288,7 +289,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                             }},confirmButton={TextButton(enabled=valid,onClick={
                                 settings.save("customProviders",listOf(label+"|"+url)+settings.values("customProviders"))
                                 providers=settings.providers();add=false
-                            }){Text("Add")}},dismissButton={TextButton(onClick={add=false}){Text("Cancel")}})
+                            }){Text(uiLabel("Add"))}},dismissButton={TextButton(onClick={add=false}){Text(uiLabel("Cancel"))}})
                         }
                     }
                     "Manage alternative search engines"->{
@@ -316,8 +317,8 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                                     settings.save("customProviders",settings.values("customProviders").filterNot{it.substringBefore('|')==name})
                                     providers=settings.providers()
                                     remove=null
-                                }){Text("Remove")}},
-                                dismissButton={TextButton(onClick={remove=null}){Text("Cancel")}})
+                                }){Text(uiLabel("Remove"))}},
+                                dismissButton={TextButton(onClick={remove=null}){Text(uiLabel("Cancel"))}})
                         }
                     }
                     "Search"->{
@@ -396,7 +397,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                             val address=host.trim().lowercase().removePrefix("https://").removePrefix("http://")
                             val domain=externalWebUrl("https://"+address)?.let{Uri.parse(it).host}.orEmpty()
                             if(domain.isNotEmpty()){hosts=(listOf(domain)+hosts).distinct().take(100);settings.save("excludedFill",hosts);host=""}
-                        }){Text("Add exception")}
+                        }){Text(uiLabel("Add exception"))}
                         hosts.forEach{h->Option(h,"Tap to remove"){hosts=hosts-h;settings.save("excludedFill",hosts)}}
                         }
                     }
@@ -457,10 +458,10 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         }
                     }
                     "Homepage"->{
-                        Text("Wallpapers",Modifier.padding(18.dp),style=MaterialTheme.typography.titleLarge)
+                        Text(uiLabel("Wallpapers"),Modifier.padding(18.dp),style=MaterialTheme.typography.titleLarge)
                         WallpaperPicker(settings)
                         HorizontalDivider()
-                        Text("Opening screen",Modifier.padding(16.dp))
+                        Text(uiLabel("Opening screen"),Modifier.padding(16.dp))
                         options("opening",listOf("Homepage","Last tab","After four hours"),settings.openingScreen())
                         Text("After four hours away, start on Home. Last tab requires tab restore. Private startup takes priority.",Modifier.padding(16.dp))
                         toggle("Continue browsing","continueTabs")
@@ -471,7 +472,13 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                         toggle("Privacy report","protection_button",true)
                     }
                     "Language"->{
-                        Text("Preferred website language",Modifier.padding(18.dp))
+                        AppLanguagePicker(settings)
+                        HorizontalDivider()
+                        Option("Preferred website language",appLanguageName(settings.choice("language","System"))) {
+                            nested("Preferred website language")
+                        }
+                    }
+                    "Preferred website language" -> {
                         LanguagePicker(settings,browser)
                     }
                     "Translations"->{
@@ -515,7 +522,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                             browser.applyPreferences()
                         }
                         Row(Modifier.settingsCapsule().padding(16.dp),verticalAlignment=Alignment.CenterVertically){
-                            Text("HTTPS-Only Mode",Modifier.weight(1f))
+                            Text(uiLabel("HTTPS-Only Mode"),Modifier.weight(1f))
                             Switch(mode!="Off",{select(if(it)settings.choice("lastHttps",DEFAULT_HTTPS_MODE) else "Off")})
                         }
                         Text("Upgrade website connections to HTTPS and warn when a secure connection is unavailable.",Modifier.padding(16.dp))
@@ -534,7 +541,7 @@ internal fun BrowserPreferences(settings:AppSettings,theme:String,browser:GeckoB
                             mode=value;settings.choose("protection",value);browser.applyPreferences()
                         }
                         Row(Modifier.fillMaxWidth().glassRow().padding(16.dp),verticalAlignment=Alignment.CenterVertically){
-                            Text("Enhanced Tracking Protection",Modifier.weight(1f))
+                            Text(uiLabel("Enhanced Tracking Protection"),Modifier.weight(1f))
                             Switch(mode!="Off",{select(if(it)settings.choice("lastProtection","Standard") else "Off")})
                         }
                         if(mode!="Off"){

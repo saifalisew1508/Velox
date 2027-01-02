@@ -79,7 +79,7 @@ internal fun BatchDownloadDialog(
     AlertDialog(
         onDismissRequest = { if (!busy) onClose(null) },
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
-        title = { Text("Batch download") },
+        title = { Text(uiLabel("Batch download")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("One direct file or stream link per line, up to $MAX_BATCH_LINKS. Velox handles these downloads.")
@@ -100,7 +100,7 @@ internal fun BatchDownloadDialog(
                     }
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = { edit("") }, enabled = !busy && (text.isNotEmpty() || oversized)) {
-                        Text("Clear")
+                        Text(uiLabel("Clear"))
                     }
                 }
                 val error = MaterialTheme.colorScheme.error
@@ -128,7 +128,7 @@ internal fun BatchDownloadDialog(
             ) { Text(if (plan?.ready == true) "Queue " + plan.links.size else "Queue links") }
         },
         dismissButton = {
-            TextButton(onClick = { onClose(null) }, enabled = !busy) { Text("Close") }
+            TextButton(onClick = { onClose(null) }, enabled = !busy) { Text(uiLabel("Close")) }
         },
     )
 }

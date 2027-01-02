@@ -27,7 +27,7 @@ internal fun rememberDownloadApproval(
                 TextButton(onClick = { pending = null; start() }) { Text("Download anyway") }
             },
             dismissButton = {
-                TextButton(onClick = { pending = null }) { Text("Cancel") }
+                TextButton(onClick = { pending = null }) { Text(uiLabel("Cancel")) }
             }
         )
     }

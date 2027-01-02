@@ -132,7 +132,7 @@ internal fun CompactDownload(
             if (entry.active) TransferProgress(entry)
         }
         if (needsQuality) {
-            TextButton(onClick = { dialog = "Choose quality" }, enabled = !busy) { Text("Quality") }
+            TextButton(onClick = { dialog = "Choose quality" }, enabled = !busy) { Text(uiLabel("Quality")) }
         }
         if(control)IconButton(onClick={toggle()},enabled=!busy && !entry.label.startsWith("Pausing")){
             if(paused || resumeFailed)Icon(Icons.Default.PlayArrow,action,tint=colors.primary)
@@ -146,11 +146,11 @@ internal fun CompactDownload(
             IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Options for ${entry.name}")}
             DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
                 @Composable fun option(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,click:()->Unit){
-                    DropdownMenuItem(text={Text(label,color=if(label=="Delete")colors.error else colors.onSurface)},
+                    DropdownMenuItem(text={Text(uiLabel(label),color=if(label=="Delete")colors.error else colors.onSurface)},
                         leadingIcon={Icon(icon,null)},onClick={menu=false;click()})
                 }
                 if (needsQuality) option("Choose quality", Icons.Default.PlayArrow) { dialog = "Choose quality" }
-                if(control)DropdownMenuItem(text={Text(action)},onClick={menu=false;toggle()},enabled=!busy && !entry.label.startsWith("Pausing"))
+                if(control)DropdownMenuItem(text={Text(uiLabel(action))},onClick={menu=false;toggle()},enabled=!busy && !entry.label.startsWith("Pausing"))
                 if(entry.failed){
                     if(id<0 && canRetry)option("Restart from beginning",Icons.Default.Refresh){dialog="Restart download?"}
                     if(!entry.privateDownload && (id>=0 || !canRetry || source.isNotBlank() || entry.site.isNotBlank()))
@@ -176,7 +176,7 @@ internal fun CompactDownload(
     if(dialog.isNotEmpty()){
         val link=if(dialog==linkLabel)direct else source
         val isLink=dialog==linkLabel || dialog=="Source URL"
-        AlertDialog(onDismissRequest={dialog=""},title={Text(dialog)},text={
+        AlertDialog(onDismissRequest={dialog=""},title={Text(uiLabel(dialog))},text={
             when{
                 dialog == "Choose quality" -> Column(
                     Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())
@@ -190,7 +190,7 @@ internal fun CompactDownload(
                     }
                 }
                 dialog=="Restart download?" -> Text("Discard any saved progress and download this file from the beginning?")
-                dialog=="Rename" -> OutlinedTextField(name,{name=it},singleLine=true,label={Text("File name")})
+                dialog=="Rename" -> OutlinedTextField(name,{name=it},singleLine=true,label={Text(uiLabel("File name"))})
                 isLink -> androidx.compose.foundation.text.selection.SelectionContainer{
                     Text(link.ifBlank{"This URL is unavailable for this download."},Modifier.verticalScroll(rememberScrollState()))
                 }
@@ -211,9 +211,9 @@ internal fun CompactDownload(
                 }
             }
         },confirmButton={
-            if(dialog=="Restart download?")TextButton(onClick={resumeTransfer { engine.recover(id, true) }},enabled=!busy){Text("Restart")}
-            else if(dialog=="Rename")TextButton(onClick={change{engine.rename(entry,name)}},enabled=name.isNotBlank()&&!busy){Text("Save")}
-            else if(isLink && link.isNotBlank())TextButton(onClick={clipboard.setText(AnnotatedString(link));dialog="";notice("Link copied")}){Text("Copy")}
-        },dismissButton={TextButton(onClick={dialog=""}){Text("Close")}})
+            if(dialog=="Restart download?")TextButton(onClick={resumeTransfer { engine.recover(id, true) }},enabled=!busy){Text(uiLabel("Restart"))}
+            else if(dialog=="Rename")TextButton(onClick={change{engine.rename(entry,name)}},enabled=name.isNotBlank()&&!busy){Text(uiLabel("Save"))}
+            else if(isLink && link.isNotBlank())TextButton(onClick={clipboard.setText(AnnotatedString(link));dialog="";notice("Link copied")}){Text(uiLabel("Copy"))}
+        },dismissButton={TextButton(onClick={dialog=""}){Text(uiLabel("Close"))}})
     }
 }

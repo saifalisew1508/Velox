@@ -33,7 +33,7 @@ internal fun MenuShortcuts(
         val inherited = match != null && match != site
         AlertDialog(
             onDismissRequest = { manage = false },
-            title = { Text("Ad Blocker") },
+            title = { Text(uiLabel("Ad Blocker")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(site, style = MaterialTheme.typography.titleMedium)
@@ -51,8 +51,8 @@ internal fun MenuShortcuts(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { manage = false; navigate("Ad blocking") }) { Text("Filters") } },
-            dismissButton = { TextButton(onClick = { manage = false }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { manage = false; navigate("Ad blocking") }) { Text(uiLabel("Filters")) } },
+            dismissButton = { TextButton(onClick = { manage = false }) { Text(uiLabel("Close")) } }
         )
     }
     val scale = LocalDensity.current.fontScale
@@ -60,7 +60,7 @@ internal fun MenuShortcuts(
         when (index) {
             0 -> Capsule(R.drawable.ic_menu_vpn, "VPN", if (network.vpn) "On" else "Off", network.vpn) { navigate("VPN") }
             1 -> Capsule(R.drawable.ic_menu_extensions, "Extensions",
-                when { expanded -> "Close"; addonCount == 0 -> "Off"; else -> "$addonCount on" },
+                when { expanded -> "Close"; addonCount == 0 -> "Off"; else -> "$addonCount " + uiLabel("On") },
                 addonCount > 0, click = extensions)
             2 -> Capsule(R.drawable.ic_menu_blocker, "Ad Blocker", when { !blocking -> "Off"; excepted -> "Allowed"; else -> "On" },
                 blocking && !excepted, "Manage filters", {
@@ -117,8 +117,8 @@ private fun RowScope.Capsule(
             Icon(painterResource(icon), null, Modifier.size(27.dp), tint = ink)
         }
         Spacer(Modifier.height(7.dp))
-        Text(title, color = colors.onSurface, fontSize = 12.sp, lineHeight = 15.sp, textAlign = TextAlign.Center)
-        Text(status, color = if (active) accent else colors.onSurfaceVariant,
+        Text(uiLabel(title), color = colors.onSurface, fontSize = 12.sp, lineHeight = 15.sp, textAlign = TextAlign.Center)
+        Text(uiLabel(status), color = if (active) accent else colors.onSurfaceVariant,
             style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
     }
 }

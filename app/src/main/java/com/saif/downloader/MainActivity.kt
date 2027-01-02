@@ -307,6 +307,7 @@ class MainActivity : ComponentActivity() {
                 secondaryContainer=Color(0xFFE9E2F8),onSecondaryContainer=Color(0xFF17142C),
                 outline=Color(0xFF738194),outlineVariant=Color(0xFFC8D0D8),
                 surfaceContainer=Color(0xFFF5F3FB),surfaceContainerHigh=Color(0xFFF8F7FC))) {
+                AppLanguage(settings) {
                 Updates {
                 GlassScene(dark,settings,page!="Browser" || (geckoEnabled && gecko.value.current.surface==TabSurface.HOME)) {
                     val screen = if (page == "Downloads" || page == "Files")
@@ -315,7 +316,7 @@ class MainActivity : ComponentActivity() {
                     Column(screen.fillMaxSize().safeDrawingPadding().imePadding()) {
                         if(page=="Downloads"||page=="Files")Row(Modifier.fillMaxWidth().height(60.dp),verticalAlignment=Alignment.CenterVertically){
                             IconButton(onClick={page="Browser"}){Icon(Icons.Default.ArrowBack,"Back")}
-                            Text(page,Modifier.weight(1f).padding(start=12.dp),style=MaterialTheme.typography.headlineSmall)
+                            Text(uiLabel(page),Modifier.weight(1f).padding(start=12.dp),style=MaterialTheme.typography.headlineSmall)
                             IconButton(onClick={page=if(page=="Files")"Downloads" else "Files"}){Icon(Icons.Default.List,"Switch files and downloads")}
                             IconButton(onClick={gecko.value.startSection="Download Settings";page="Settings"}){Icon(Icons.Default.Settings,"Download settings")}
                         }
@@ -329,6 +330,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
                 }
                 }
             }
@@ -463,13 +465,13 @@ class MainActivity : ComponentActivity() {
                 if(!filesOnly&&showNew) GlassPanel(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("New download", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                            Text(uiLabel("New download"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                             TextButton(enabled = !submitting, onClick = { batchDraft = url }) {
-                                Text("Batch download")
+                                Text(uiLabel("Batch download"))
                             }
                         }
                         OutlinedTextField(value = url, onValueChange = { url = it }, singleLine = true,
-                            label = { Text("File, media or social post URL") },
+                            label = { Text(uiLabel("File, media or social post URL")) },
                             modifier = Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(enabled = !submitting, onClick = {
@@ -478,15 +480,15 @@ class MainActivity : ComponentActivity() {
                                     pasted.lineSequence().filter { it.isNotBlank() }.take(2).count() > 1)
                                     batchDraft = pasted
                                 else url = pasted.trim()
-                            }) { Text("Paste link") }
+                            }) { Text(uiLabel("Paste link")) }
                             Button(onClick = { download(url, true) }, enabled = !submitting && url.isNotBlank(),
-                                modifier = Modifier.weight(1f)) { Text(if(socialPage(url.trim()))"Find media" else "Download") }
+                                modifier = Modifier.weight(1f)) { Text(uiLabel(if(socialPage(url.trim()))"Find media" else "Download")) }
                         }
                     }
                 }
                 if(!filesOnly)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                    TextButton(onClick={showNew=!showNew}){Text(if(showNew)"Close" else "＋  New download")}
-                    TextButton(onClick={runCatching{startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS))}.onFailure{Toast.makeText(this@MainActivity,"Open Downloads in Files", Toast.LENGTH_SHORT).show()}}){Text("Device downloads")}
+                    TextButton(onClick={showNew=!showNew}){Text(if(showNew)uiLabel("Close") else "＋  "+uiLabel("New download"))}
+                    TextButton(onClick={runCatching{startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS))}.onFailure{Toast.makeText(this@MainActivity,"Open Downloads in Files", Toast.LENGTH_SHORT).show()}}){Text(uiLabel("Device downloads"))}
                 }
                 if(filesOnly)TextButton(onClick={restoreFiles()},enabled=!scanning){
                     Text(if(scanning)"Checking Downloads/Velox…" else "Find saved files in Downloads/Velox")
@@ -497,10 +499,10 @@ class MainActivity : ComponentActivity() {
                     LazyRow(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                         item{
                             Box{
-                                FilterChip(selected=kindFilter!="All types",onClick={types=true},label={Text(kindFilter+" ▾")})
+                                FilterChip(selected=kindFilter!="All types",onClick={types=true},label={Text(uiLabel(kindFilter)+" ▾")})
                                 DropdownMenu(expanded=types,onDismissRequest={types=false}){
                                     (listOf("All types")+MediaKind.entries.map{it.label}).forEach{kind->
-                                        DropdownMenuItem(text={Text(kind)},onClick={kindFilter=kind;types=false})
+                                        DropdownMenuItem(text={Text(uiLabel(kind))},onClick={kindFilter=kind;types=false})
                                     }
                                 }
                             }

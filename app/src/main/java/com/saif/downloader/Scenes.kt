@@ -165,28 +165,28 @@ internal fun DrawScope.paintScene(name:String,t:Float,dark:Boolean){
     val state=LocalScene.current
     val dark = state.dark
     Row(Modifier.fillMaxWidth().glassRow().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-        Text("Live wallpapers",Modifier.weight(1f))
+        Text(uiLabel("Live wallpapers"),Modifier.weight(1f))
         Switch(state.live,{state.live=it;settings.setFlag("liveWall",it)})
     }
+    Text(uiLabel("Tap a preview to set its theme. The options below change only the current theme."),
+        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
     CrystalPreviews(state)
     val mode = if (dark) "Night" else "Day"
-    Text("$mode wallpaper", style = MaterialTheme.typography.titleMedium)
-    Text("Changes apply to $mode only. Switch themes to edit the other collection.",
-        style = MaterialTheme.typography.bodySmall)
+    Text(uiLabel("$mode wallpaper"), style = MaterialTheme.typography.titleMedium)
     listOf(ADAPTIVE_WALL, DAILY_WALL).forEach { option ->
         val label = if (option == DAILY_WALL) "Daily at 7 AM" else "Adaptive"
         val current = resolveWallpaper(option, dark, state.wide, state.date)
         Row(Modifier.fillMaxWidth().clickable { state.select(option) }.padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             RadioButton(state.choice == option, null)
-            Text("$label · $current", Modifier.padding(start = 10.dp))
+            Text(uiLabel(label)+" · "+current, Modifier.padding(start = 10.dp))
         }
     }
     WallpaperGrid(if (dark) nightArt else dayArt, state)
     MediaChoices(settings)
     var expanded by remember { mutableStateOf(false) }
     TextButton(onClick = { expanded = !expanded }) {
-        Text(if (expanded) "Hide classic wallpapers" else "Classic wallpapers")
+        Text(uiLabel(if (expanded) "Hide classic wallpapers" else "Classic wallpapers"))
     }
     if (expanded) WallpaperGrid(classics, state)
 }

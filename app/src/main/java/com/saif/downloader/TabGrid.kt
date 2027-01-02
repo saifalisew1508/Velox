@@ -55,11 +55,11 @@ internal fun TabGrid(
                         modifier = Modifier.padding(12.dp).sideDismiss { browser.dismissUndo() },
                         action = {
                             TextButton(onClick = { browser.undoClose() }) {
-                                Text("UNDO", color = colors.inversePrimary)
+                                Text(uiLabel("UNDO"), color = colors.inversePrimary)
                             }
                         },
                     ) {
-                        Text("Tab closed")
+                        Text(uiLabel("Tab closed"))
                     }
                 }
         },
@@ -93,7 +93,7 @@ internal fun TabGrid(
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Tab settings") },
+                                    text = { Text(uiLabel("Tab settings")) },
                                     onClick = {
                                         menu = false
                                         open("Tab settings")
@@ -170,7 +170,7 @@ internal fun TabGrid(
                     { filter = it },
                     Modifier.fillMaxWidth().padding(12.dp),
                     singleLine = true,
-                    placeholder = { Text("Search tabs") },
+                    placeholder = { Text(uiLabel("Search tabs")) },
                     shape = CircleShape,
                 )
             val visible = organizedTabs(browser, settings, privateMode, filter)

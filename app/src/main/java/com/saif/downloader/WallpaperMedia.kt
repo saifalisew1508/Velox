@@ -96,7 +96,7 @@ private fun extension(name:String)=name.substringAfterLast('.',"").lowercase()
         }
     }
     Button(enabled=!importing,onClick={pick.launch(arrayOf("image/*","video/*"))}){
-        Text(if(importing)"Importing…" else "Choose photo or video")
+        Text(if(importing)"Importing…" else uiLabel("Choose photo or video"))
     }
     if(custom.isNotEmpty())Row{
         TextButton(onClick={select(custom)}){Text(if(state.name==custom)"✓ My background" else "My background")}
@@ -105,7 +105,7 @@ private fun extension(name:String)=name.substringAfterLast('.',"").lowercase()
             settings.choose(slot, "none")
             discardIfUnused(custom)
             custom = ""
-        }){Text("Remove")}
+        }){Text(uiLabel("Remove"))}
     }
     Text("Photos and videos fill the screen. Videos loop silently. Each theme keeps one local import.",style=MaterialTheme.typography.bodySmall)
 }

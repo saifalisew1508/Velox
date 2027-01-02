@@ -31,7 +31,7 @@ internal fun StartPage(
     remove?.let { url ->
         AlertDialog(
             onDismissRequest = { remove = null },
-            title = { Text("Remove shortcut?") },
+            title = { Text(uiLabel("Remove shortcut?")) },
             text = { Text(url) },
             confirmButton = {
                 TextButton(
@@ -41,10 +41,10 @@ internal fun StartPage(
                         remove = null
                     },
                 ) {
-                    Text("Remove")
+                    Text(uiLabel("Remove"))
                 }
             },
-            dismissButton = { TextButton(onClick = { remove = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { remove = null }) { Text(uiLabel("Cancel")) } },
         )
     }
     var input by remember { mutableStateOf("") }
@@ -77,7 +77,7 @@ internal fun StartPage(
                     Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)),
                 )
             Text(
-                if (privateMode) "Private browsing" else "Velox",
+                if (privateMode) uiLabel("Private browsing") else "Velox",
                 style = MaterialTheme.typography.headlineMedium,
                 color = ink,
             )
@@ -140,7 +140,7 @@ internal fun StartPage(
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                label,
+                                if (url.isEmpty()) uiLabel("Add shortcut") else label,
                                 color = ink,
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
@@ -166,8 +166,8 @@ internal fun StartPage(
                 Icon(Icons.Default.Lock, null, Modifier.size(17.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    if (settings.choice("protection", "Standard") == "Off") "Protection off"
-                    else "You’re protected",
+                    if (settings.choice("protection", "Standard") == "Off") uiLabel("Protection off")
+                    else uiLabel("You’re protected"),
                 )
             }
         if (!privateMode) HomeStories(browser, settings)
@@ -182,7 +182,7 @@ internal fun StartPage(
                     .take(4)
             if (recent.isNotEmpty())
                 Text(
-                    "Continue browsing",
+                    uiLabel("Continue browsing"),
                     Modifier.fillMaxWidth().padding(8.dp),
                     style = MaterialTheme.typography.titleMedium,
                 )
@@ -225,13 +225,13 @@ internal fun StartPage(
     if (addingShortcut)
         AlertDialog(
             onDismissRequest = { open("") },
-            title = { Text("Add shortcut") },
+            title = { Text(uiLabel("Add shortcut")) },
             text = {
                 OutlinedTextField(
                     input,
                     { input = it },
                     singleLine = true,
-                    label = { Text("Website URL") },
+                    label = { Text(uiLabel("Website URL")) },
                 )
             },
             confirmButton = {
@@ -244,9 +244,9 @@ internal fun StartPage(
                     },
                     enabled = validatedUrl(candidate) != null,
                 ) {
-                    Text("Add")
+                    Text(uiLabel("Add"))
                 }
             },
-            dismissButton = { TextButton(onClick = { open("") }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { open("") }) { Text(uiLabel("Cancel")) } },
         )
 }
