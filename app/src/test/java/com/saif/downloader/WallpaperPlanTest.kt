@@ -5,6 +5,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class WallpaperPlanTest {
+    @Test fun retireBundledVideosWithoutChangingImports() {
+        assertEquals(ADAPTIVE_WALL, savedWallpaper("file:///android_asset/Prism%20Flow.mp4"))
+        for (value in listOf("file:///private/user.mp4", CRYSTAL_DAY, CRYSTAL_NIGHT, DAILY_WALL)) {
+            assertEquals(value, savedWallpaper(value))
+        }
+    }
+
     @Test fun matchLayoutAndTheme() {
         assertEquals("Circuit Lines", resolveWallpaper(ADAPTIVE_WALL, false, false, 0L))
         assertEquals("Vector Waves", resolveWallpaper(ADAPTIVE_WALL, true, false, 0L))

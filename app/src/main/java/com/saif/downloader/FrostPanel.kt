@@ -74,7 +74,8 @@ internal fun FrostPanel(
                 layer.record(density = this, layoutDirection = layoutDirection, size = bounds) {
                     drawRect(surface)
                     if (wallpaper) {
-                        if (frame != null) wallFrame(frame, scene.dark)
+                        if (frame != null && (name == CRYSTAL_DAY || name == CRYSTAL_NIGHT)) drawCrystal(frame, phase)
+                        else if (frame != null) wallFrame(frame, scene.dark)
                         else if (name in scenes && name != "Plain") paintScene(name, phase, scene.dark)
                     }
                     if (overlay != null) {

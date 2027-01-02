@@ -18,3 +18,9 @@ internal fun resolveWallpaper(choice: String, dark: Boolean, wide: Boolean, day:
         else -> choice
     }
 }
+
+internal const val CRYSTAL_DAY = "Crystal Day"
+internal const val CRYSTAL_NIGHT = "Crystal Night"
+
+internal fun savedWallpaper(value: String) =
+    if (value.startsWith("file:///android_asset/")) ADAPTIVE_WALL else value

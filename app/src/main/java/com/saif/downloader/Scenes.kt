@@ -23,11 +23,10 @@ import kotlin.math.*
 private val classics=listOf("Eclipse","Amber","Lagoon","Summit","Dusk","Bloom","Tide","Blush","Sky","Lilac","Plain")
 internal val scenes = dayArt + nightArt + classics
 internal class SceneState(private val settings: AppSettings, val dark: Boolean, val wide: Boolean) {
-    private val legacy = settings.choice("wallpaper", ADAPTIVE_WALL)
-        .takeUnless { it == asset("Prism Flow.mp4") } ?: ADAPTIVE_WALL
-    var day by mutableStateOf(settings.choice("dayWallpaper", legacy))
+    private val legacy = savedWallpaper(settings.choice("wallpaper", ADAPTIVE_WALL))
+    var day by mutableStateOf(savedWallpaper(settings.choice("dayWallpaper", legacy)))
         private set
-    var night by mutableStateOf(settings.choice("nightWallpaper", legacy))
+    var night by mutableStateOf(savedWallpaper(settings.choice("nightWallpaper", legacy)))
         private set
     var date by mutableLongStateOf(wallpaperDay(LocalDateTime.now()))
     val choice get() = if (dark) night else day
@@ -69,7 +68,8 @@ internal val LocalPlane=compositionLocalOf<androidx.compose.ui.graphics.layer.Gr
     val show = active || frosted
     val layer=rememberGraphicsLayer()
     val name=state.name
-    val animated = name in dayArt || name in nightArt || name in classics.take(7)
+    val crystal = name == CRYSTAL_DAY || name == CRYSTAL_NIGHT
+    val animated = crystal || name in dayArt || name in nightArt || name in classics.take(7)
     val move = active && resumed && state.live && !saving && animated && LocalMotion.current.enabled
     LaunchedEffect(state, move) {
         if (move) while (true) {
@@ -80,7 +80,7 @@ internal val LocalPlane=compositionLocalOf<androidx.compose.ui.graphics.layer.Gr
     CompositionLocalProvider(LocalScene provides state,LocalPlane provides if(show&&name!="Plain")layer else null){
         Box(Modifier.fillMaxSize()){
         val play=state.live&&!saving&&LocalMotion.current.enabled
-        val picture=wallpaperFrame(name,play,show)
+        val picture = if (crystal && show) crystalFrame(name, false) else wallpaperFrame(name,play,show)
         Box(Modifier.fillMaxSize().onGloballyPositioned{state.origin=it.positionOnScreen();state.bounds=it.size}.drawWithContent{
             if(show&&name!="Plain"){
                 val t=state.phase
@@ -88,7 +88,7 @@ internal val LocalPlane=compositionLocalOf<androidx.compose.ui.graphics.layer.Gr
                 layer.renderEffect = effect
                 layer.record{
                     if(bitmap==null)paintScene(if(name in scenes)name else resolveWallpaper(ADAPTIVE_WALL, dark, wide, state.date),t,dark)
-                    else wallFrame(bitmap,dark)
+                    else if (crystal) drawCrystal(bitmap, t) else wallFrame(bitmap,dark)
                     if (frosted && dark) drawRect(Color(0x24020a18))
                 }
                 if(!frosted&&bitmap!=null&&play&&isMovie(name))wallShade(dark)
@@ -168,6 +168,7 @@ internal fun DrawScope.paintScene(name:String,t:Float,dark:Boolean){
         Text("Live wallpapers",Modifier.weight(1f))
         Switch(state.live,{state.live=it;settings.setFlag("liveWall",it)})
     }
+    CrystalPreviews(state)
     val mode = if (dark) "Night" else "Day"
     Text("$mode wallpaper", style = MaterialTheme.typography.titleMedium)
     Text("Changes apply to $mode only. Switch themes to edit the other collection.",

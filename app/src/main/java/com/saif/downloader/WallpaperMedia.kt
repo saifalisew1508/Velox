@@ -26,9 +26,7 @@ import java.io.File
 import kotlin.math.roundToInt
 
 private val movies=setOf("mp4","webm","m4v","mov","mkv")
-private val pictures=setOf("jpg","jpeg","png","webp","avif","heic","bmp")
 internal fun isMovie(name:String)=extension(name) in movies
-internal fun asset(name:String)="file:///android_asset/"+Uri.encode(name)
 private fun extension(name:String)=name.substringAfterLast('.',"").lowercase()
 
 @Composable internal fun MediaChoices(settings:AppSettings){
@@ -109,10 +107,6 @@ private fun extension(name:String)=name.substringAfterLast('.',"").lowercase()
             custom = ""
         }){Text("Remove")}
     }
-    val bundled=remember{context.assets.list("").orEmpty().filter{extension(it) in movies+pictures}.sorted()}
-    bundled.forEach{name->
-        TextButton(onClick={select(asset(name))}){Text((if(state.name==asset(name))"✓ " else "")+name)}
-    }
     Text("Photos and videos fill the screen. Videos loop silently. Each theme keeps one local import.",style=MaterialTheme.typography.bodySmall)
 }
 
@@ -138,7 +132,7 @@ internal fun DrawScope.wallShade(dark:Boolean){
     val scene=LocalScene.current
     val frame=remember(name){mutableStateOf<ImageBitmap?>(null)}
     if(!enabled||!name.startsWith("file:"))return frame
-    fun failed(){android.widget.Toast.makeText(context,"Background unavailable. Choose another file in Customize.", android.widget.Toast.LENGTH_LONG).show()}
+    fun failed(){android.widget.Toast.makeText(context,"Background unavailable. Choose another file in Homepage.", android.widget.Toast.LENGTH_LONG).show()}
     if(extension(name) !in movies){
         LaunchedEffect(name){
             if(frame.value==null){

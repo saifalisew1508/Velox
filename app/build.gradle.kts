@@ -3,7 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 android {
-    sourceSets.getByName("main").assets.srcDir("../backgrounds/android")
     namespace = "com.saif.downloader"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
