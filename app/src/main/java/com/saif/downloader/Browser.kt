@@ -33,6 +33,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -387,7 +388,7 @@ fun BrowserPanel(browser:BrowserSession,onDownloads:()->Unit,onDownload:(String)
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                 IconButton(onClick={browser.home()},modifier=Modifier.size(36.dp).semantics{contentDescription="Home"}){Text("⌂",style=MaterialTheme.typography.headlineSmall)}
                 GlassPanel(Modifier.weight(1f).height(34.dp),17){
-                    Row(Modifier.fillMaxSize().padding(start=10.dp,end=2.dp),verticalAlignment=Alignment.CenterVertically){
+                    Row(Modifier.fillMaxSize().addressContrast(MaterialTheme.colorScheme.surface.luminance() < .45f).padding(start=10.dp,end=2.dp),verticalAlignment=Alignment.CenterVertically){
                         BasicTextField(value=address,onValueChange={address=it},modifier=Modifier.weight(1f),singleLine=true,
                             textStyle=MaterialTheme.typography.bodyMedium.copy(color=MaterialTheme.colorScheme.onSurface),
                             cursorBrush=SolidColor(MaterialTheme.colorScheme.primary),
@@ -444,9 +445,12 @@ fun BrowserPanel(browser:BrowserSession,onDownloads:()->Unit,onDownload:(String)
                             if(maxY>0)fractionY=(fractionY+amount.y/maxY).coerceIn(0f,1f)
                         }
                     }){
-                    FloatingActionButton(onClick={detect()},modifier=Modifier.size(56.dp).semantics{contentDescription="Find media"},
-                        shape=RoundedCornerShape(30.dp),containerColor=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary){
-                        Text(if(detecting)"…" else "↓",style=MaterialTheme.typography.headlineMedium)
+                    Box(Modifier.size(56.dp).mediaGlass()
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { detect() }
+                        .semantics { contentDescription = "Find media" },
+                        contentAlignment = Alignment.Center) {
+                        if (detecting) Text("…", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                        else DownloadGlyph(Color.White)
                     }
                     if(mediaCount>0) Badge(Modifier.align(Alignment.TopEnd)){Text(mediaCount.coerceAtMost(99).toString())}
                 }

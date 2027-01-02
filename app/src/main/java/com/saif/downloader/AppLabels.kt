@@ -237,4 +237,9 @@ Copy a DNS-over-TLS hostname, then paste and save it in Android settings. This a
 Daily at 7 AM|रोज़ सुबह 7 बजे|روز صبح ۷ بجے|প্রতিদিন সকাল ৭টায়|Cada día a las 7|يوميًا الساعة ٧ صباحًا
 Adaptive|अनुकूल|خودکار|অভিযোজিত|Adaptativo|تكيفي
 Tap a preview to set its theme. The options below change only the current theme.|प्रीव्यू दबाकर उस थीम का वॉलपेपर चुनें। नीचे के विकल्प सिर्फ़ मौजूदा थीम बदलते हैं।|متعلقہ تھیم کا وال پیپر چننے کے لیے تصویر دبائیں۔ نیچے کے اختیارات صرف موجودہ تھیم بدلتے ہیں۔|থিমের ওয়ালপেপার বেছে নিতে ছবিতে চাপুন। নিচের বিকল্প শুধু বর্তমান থিম বদলায়।|Toca una vista previa para elegir el fondo de ese tema. Las opciones siguientes solo cambian el tema activo.|اضغط على المعاينة لاختيار خلفية المظهر. الخيارات أدناه تغير المظهر الحالي فقط.
+Interface style|इंटरफ़ेस शैली|انٹرفیس کا انداز|ইন্টারফেসের ধরন|Estilo de interfaz|نمط الواجهة
+Liquid Glass|लिक्विड ग्लास|لیکویڈ گلاس|লিকুইড গ্লাস|Cristal líquido|زجاج سائل
+Frosted Glass|फ्रॉस्टेड ग्लास|دھندلا شیشہ|ফ্রস্টেড গ্লাস|Cristal esmerilado|زجاج مصنفر
+Solid|ठोस रंग|ٹھوس رنگ|নিরেট রং|Sólido|لون ثابت
+Blur requires Android 12 or later.|ब्लर के लिए Android 12 या नया वर्ज़न चाहिए।|دھندلے اثر کے لیے Android 12 یا بعد کا ورژن درکار ہے۔|ঝাপসা করতে Android 12 বা পরের সংস্করণ দরকার।|El desenfoque requiere Android 12 o posterior.|يتطلب التمويه أندرويد 12 أو أحدث.
 """

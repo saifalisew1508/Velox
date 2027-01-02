@@ -3,6 +3,9 @@ package com.saif.downloader
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import android.webkit.CookieManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +21,17 @@ import kotlinx.coroutines.withContext
 
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("downloader_settings",Context.MODE_PRIVATE)
+    internal var glassStyle by mutableStateOf(
+        GlassStyle.entries.firstOrNull { it.name == choice("glassStyle", "") }
+            ?: if (flag("liquid", true)) GlassStyle.LIQUID else GlassStyle.SOLID
+    )
+        private set
+
+    internal fun selectGlassStyle(style: GlassStyle) {
+        choose("glassStyle", style.name)
+        glassStyle = style
+    }
+
     var appLanguage by mutableStateOf(choice("appLanguage", "System").takeIf { it in appLanguages } ?: "System")
         private set
 
@@ -217,55 +231,69 @@ fun SettingsPanel(section:String,settings: AppSettings, theme:String, onTheme:(S
                         }
                     }
                 }
-                val glass=LocalGlassChoice.current
-                PreferenceRow("Liquid Glass","Spring motion, touch highlights and glass edges. Paused in Battery Saver.",glass.value,{
-                    glass.value=it;settings.setFlag("liquid",it)
-                })
-                if(glass.value){
+                val style = settings.glassStyle
+                Text(uiLabel("Interface style"), style = MaterialTheme.typography.titleMedium)
+                Column(Modifier.fillMaxWidth().selectableGroup()) {
+                    GlassStyle.entries.forEach { option ->
+                        val selected = style == option
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .selectable(selected, role = Role.RadioButton) { settings.selectGlassStyle(option) }
+                            .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected, onClick = null)
+                            Text(uiLabel(option.label), Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
+                if (style != GlassStyle.SOLID) {
                     val optics=LocalOptics.current
                     val api=android.os.Build.VERSION.SDK_INT
                     Box(Modifier.fillMaxWidth().padding(vertical=8.dp).glassMotion().lens(30).padding(18.dp),
                         contentAlignment=Alignment.Center){Text("Velox  ·  Glass preview",style=MaterialTheme.typography.titleMedium)}
-                    Row(verticalAlignment=Alignment.CenterVertically){
-                        Text(uiLabel("Transparency")+" · "+optics.transparency.toInt()+"%",Modifier.weight(1f))
-                        TextButton(onClick={
-                            optics.transparency=100f;optics.blur=0f
-                            settings.choose("glassTransparency","100");settings.choose("glassBlur","0")
-                        }){Text("Clear glass")}
-                    }
-                    Slider(value=optics.transparency,onValueChange={optics.transparency=it.toInt().toFloat()},
-                        valueRange=0f..100f,onValueChangeFinished={settings.choose("glassTransparency",optics.transparency.toInt().toString())})
                     Text(uiLabel("Background blur")+" · "+optics.backgroundBlur.toInt()+" dp")
                     Slider(value=optics.backgroundBlur,onValueChange={optics.backgroundBlur=it.toInt().toFloat()},
                         valueRange=0f..32f,steps=31,enabled=api>=31,
                         onValueChangeFinished={settings.choose("backgroundBlur",optics.backgroundBlur.toInt().toString())})
-                    Text(uiLabel("Liquid glass blur")+" · "+optics.blur.toInt()+" dp")
-                    Slider(value=optics.blur,onValueChange={optics.blur=it.toInt().toFloat()},valueRange=0f..24f,steps=23,
-                        enabled=api>=31,onValueChangeFinished={settings.choose("glassBlur",optics.blur.toInt().toString())})
-                    Text(uiLabel("Refraction")+" · "+optics.refraction.toInt()+"%")
-                    Slider(value=optics.refraction,onValueChange={optics.refraction=it.toInt().toFloat()},valueRange=0f..100f,
-                        enabled=api>=33,onValueChangeFinished={settings.choose("glassBend",optics.refraction.toInt().toString())})
-                    Text(uiLabel("Color separation")+" · "+optics.dispersion.toInt()+"%")
-                    Slider(value=optics.dispersion,onValueChange={optics.dispersion=it.toInt().toFloat()},valueRange=0f..100f,
-                        enabled=api>=33,onValueChangeFinished={settings.choose("glassDispersion",optics.dispersion.toInt().toString())})
-                    Text(uiLabel("Edge thickness")+" · "+(optics.edge.toInt()/10f)+" dp")
-                    Slider(value=optics.edge,onValueChange={optics.edge=it.toInt().toFloat()},valueRange=0f..35f,steps=34,
-                        onValueChangeFinished={settings.choose("glassEdge",optics.edge.toInt().toString())})
-                    Text(uiLabel("Glass depth")+" · "+optics.depth.toInt()+"%")
-                    Slider(value=optics.depth,onValueChange={optics.depth=it.toInt().toFloat()},valueRange=0f..100f,
-                        onValueChangeFinished={settings.choose("glassDepth",optics.depth.toInt().toString())})
-                    Text(uiLabel("Shine")+" · "+optics.shine.toInt()+"%")
-                    Slider(value=optics.shine,onValueChange={optics.shine=it.toInt().toFloat()},valueRange=0f..100f,
-                        onValueChangeFinished={settings.choose("glassShine",optics.shine.toInt().toString())})
-                    if(api<33)Text("Blur requires Android 12. Refraction requires Android 13.",style=MaterialTheme.typography.bodySmall)
-                    TextButton(onClick={
-                        optics.backgroundBlur=5f;settings.choose("backgroundBlur","5")
-                        optics.dispersion=55f;settings.choose("glassDispersion","55")
-                        optics.shine=82f;optics.edge=5f;optics.transparency=100f
-                        settings.choose("glassTransparency","100");settings.choose("glassEdge","5");settings.choose("glassShine","82")
-                        optics.blur=0f;optics.refraction=85f;optics.depth=78f;settings.choose("glassDepth","78")
-                        settings.choose("glassBlur","0");settings.choose("glassBend","85")
-                    }){Text(uiLabel("Reset glass effects"))}
+                    if (style == GlassStyle.LIQUID) {
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            Text(uiLabel("Transparency")+" · "+optics.transparency.toInt()+"%",Modifier.weight(1f))
+                            TextButton(onClick={
+                                optics.transparency=100f;optics.blur=0f
+                                settings.choose("glassTransparency","100");settings.choose("glassBlur","0")
+                            }){Text("Clear glass")}
+                        }
+                        Slider(value=optics.transparency,onValueChange={optics.transparency=it.toInt().toFloat()},
+                            valueRange=0f..100f,onValueChangeFinished={settings.choose("glassTransparency",optics.transparency.toInt().toString())})
+                        Text(uiLabel("Liquid glass blur")+" · "+optics.blur.toInt()+" dp")
+                        Slider(value=optics.blur,onValueChange={optics.blur=it.toInt().toFloat()},valueRange=0f..24f,steps=23,
+                            enabled=api>=31,onValueChangeFinished={settings.choose("glassBlur",optics.blur.toInt().toString())})
+                        Text(uiLabel("Refraction")+" · "+optics.refraction.toInt()+"%")
+                        Slider(value=optics.refraction,onValueChange={optics.refraction=it.toInt().toFloat()},valueRange=0f..100f,
+                            enabled=api>=33,onValueChangeFinished={settings.choose("glassBend",optics.refraction.toInt().toString())})
+                        Text(uiLabel("Color separation")+" · "+optics.dispersion.toInt()+"%")
+                        Slider(value=optics.dispersion,onValueChange={optics.dispersion=it.toInt().toFloat()},valueRange=0f..100f,
+                            enabled=api>=33,onValueChangeFinished={settings.choose("glassDispersion",optics.dispersion.toInt().toString())})
+                        Text(uiLabel("Edge thickness")+" · "+(optics.edge.toInt()/10f)+" dp")
+                        Slider(value=optics.edge,onValueChange={optics.edge=it.toInt().toFloat()},valueRange=0f..35f,steps=34,
+                            onValueChangeFinished={settings.choose("glassEdge",optics.edge.toInt().toString())})
+                        Text(uiLabel("Glass depth")+" · "+optics.depth.toInt()+"%")
+                        Slider(value=optics.depth,onValueChange={optics.depth=it.toInt().toFloat()},valueRange=0f..100f,
+                            onValueChangeFinished={settings.choose("glassDepth",optics.depth.toInt().toString())})
+                        Text(uiLabel("Shine")+" · "+optics.shine.toInt()+"%")
+                        Slider(value=optics.shine,onValueChange={optics.shine=it.toInt().toFloat()},valueRange=0f..100f,
+                            onValueChangeFinished={settings.choose("glassShine",optics.shine.toInt().toString())})
+                        if(api<33)Text("Blur requires Android 12. Refraction requires Android 13.",style=MaterialTheme.typography.bodySmall)
+                        TextButton(onClick={
+                            optics.backgroundBlur=5f;settings.choose("backgroundBlur","5")
+                            optics.dispersion=55f;settings.choose("glassDispersion","55")
+                            optics.shine=82f;optics.edge=5f;optics.transparency=100f
+                            settings.choose("glassTransparency","100");settings.choose("glassEdge","5");settings.choose("glassShine","82")
+                            optics.blur=0f;optics.refraction=85f;optics.depth=78f;settings.choose("glassDepth","78")
+                            settings.choose("glassBlur","0");settings.choose("glassBend","85")
+                        }){Text(uiLabel("Reset glass effects"))}
+                    } else if (api < 31) {
+                        Text(uiLabel("Blur requires Android 12 or later."))
+                    }
                 }
                 HorizontalDivider()
                 Text(uiLabel("Appearance"),style=MaterialTheme.typography.titleLarge)

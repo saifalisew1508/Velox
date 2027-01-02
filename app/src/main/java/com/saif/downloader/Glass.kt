@@ -42,12 +42,16 @@ internal data class Backdrop(val bitmap:ImageBitmap,val origin:Offset,val bounds
 internal val LocalBackdrop=compositionLocalOf<Backdrop?>{null}
 
 internal val LocalGlass=staticCompositionLocalOf{true}
-internal val LocalGlassChoice=staticCompositionLocalOf<MutableState<Boolean>>{error("Missing glass preference")}
+internal enum class GlassStyle(val label: String) {
+    LIQUID("Liquid Glass"), FROSTED("Frosted Glass"), SOLID("Solid")
+}
+
+internal val LocalGlassStyle = staticCompositionLocalOf { GlassStyle.LIQUID }
 
 @Composable
 fun GlassScene(dark:Boolean,settings:AppSettings,active:Boolean,content:@Composable BoxScope.()->Unit){
     val context=LocalContext.current
-    val enabled=remember{mutableStateOf(settings.flag("liquid",true))}
+    val style = settings.glassStyle
     val power=remember{context.getSystemService(PowerManager::class.java)}
     var saving by remember{mutableStateOf(power.isPowerSaveMode)}
     DisposableEffect(context){
@@ -62,8 +66,8 @@ fun GlassScene(dark:Boolean,settings:AppSettings,active:Boolean,content:@Composa
     CompositionLocalProvider(
         LocalMotion provides motion,
         LocalOptics provides optics,
-        LocalGlassChoice provides enabled,
-        LocalGlass provides (enabled.value && !saving && LocalView.current.isHardwareAccelerated),
+        LocalGlassStyle provides style,
+        LocalGlass provides (style != GlassStyle.SOLID && !saving && LocalView.current.isHardwareAccelerated),
     ) {
         Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background,contentColor=MaterialTheme.colorScheme.onBackground){
             Scene(settings,dark,saving,active,content)
@@ -76,13 +80,14 @@ fun GlassScene(dark:Boolean,settings:AppSettings,active:Boolean,content:@Composa
 internal fun Modifier.lens(radius:Int=24,tint:Color=MaterialTheme.colorScheme.surface,opacity:Float=.74f,elevation:Int=3,crystal:Boolean=false):Modifier{
     val shape=RoundedCornerShape(radius.dp)
     if(!LocalGlass.current)return clip(shape).background(tint)
+    val frosted = LocalGlassStyle.current == GlassStyle.FROSTED
     val panelOrigin=LocalPanelOrigin.current
-    val fill=glassFill(LocalOptics.current.transparency,opacity)
+    val fill = if (frosted) .44f * opacity else glassFill(LocalOptics.current.transparency,opacity)
         .coerceAtLeast(if (panelOrigin != null && tint.luminance() < .38f) .10f else 0f)
     val dark=tint.luminance()<.38f
-    val edgeDp=LocalOptics.current.edge/10f
-    val luster=LocalOptics.current.shine/100f
-    val panelBlur = panelOrigin != null && Build.VERSION.SDK_INT in 31..32 &&
+    val edgeDp = if (frosted) .75f else LocalOptics.current.edge/10f
+    val luster = if (frosted) 0f else LocalOptics.current.shine/100f
+    val panelBlur = !frosted && panelOrigin != null && Build.VERSION.SDK_INT in 31..32 &&
         LocalOptics.current.blur > 0f &&
         !LocalContext.current.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice
     val live = (LocalMotion.current.liveGlass || panelBlur) && !crystal
@@ -95,9 +100,13 @@ internal fun Modifier.lens(radius:Int=24,tint:Color=MaterialTheme.colorScheme.su
     val layer=if(useLens)rememberGraphicsLayer()else null
     val optics=LocalOptics.current
     val pad=if(useLens)with(androidx.compose.ui.platform.LocalDensity.current){
-        minOf(radius*.18f+optics.blur,24f).dp.roundToPx()
+        if (frosted) optics.backgroundBlur.dp.roundToPx() else minOf(radius*.18f+optics.blur,24f).dp.roundToPx()
     }else 0
-    val effect=if(useLens&&Build.VERSION.SDK_INT>=31)glassEffect(bounds,radius,pad)else null
+    val effect = when {
+        !useLens || Build.VERSION.SDK_INT < 31 -> null
+        frosted -> frostEffect()
+        else -> glassEffect(bounds, radius, pad)
+    }
     val tracking=if(useLens)Modifier.onGloballyPositioned{
         location=it.positionOnScreen()
         bounds=it.size
@@ -115,14 +124,14 @@ internal fun Modifier.lens(radius:Int=24,tint:Color=MaterialTheme.colorScheme.su
                 Offset(size.width*.86f,size.height),maxOf(1f,size.minDimension*.68f))
             // In a web sheet the page is a separate surface. Draw a
             // highlight only when tint is requested. Never read pixels from the page.
-            val ice=if(crystal)Brush.linearGradient(listOf(
+            val ice=if(crystal && !frosted)Brush.linearGradient(listOf(
                 Color(0xffe4f9ff).copy(alpha=if(dark).21f else .43f),Color.Transparent,
                 Color(0xff739dff).copy(alpha=.19f),Color.Transparent),
                 Offset.Zero,Offset(size.width*.84f,size.height*1.45f)) else null
             val rim=Stroke(px)
             val extent=IntSize(size.width.toInt()+2*pad,size.height.toInt()+2*pad)
             val margin=Offset(pad.toFloat(),pad.toFloat())
-            val fallback=!useLens || Build.VERSION.SDK_INT<33 || effect==null || fill>.5f
+            val fallback=frosted || !useLens || Build.VERSION.SDK_INT<33 || effect==null || fill>.5f
             val shoulder=Brush.linearGradient(listOf(Color.White,Color.Transparent,
                 Color(0xff081838).copy(alpha=.56f),Color.Transparent,Color(0xffc6edff)),
                 Offset.Zero,Offset(size.width,size.height))
@@ -189,7 +198,7 @@ internal fun Modifier.glassRow():Modifier = if(!LocalGlass.current)this else
 // Track the touch in the initial pass so normal clicks, scrolling and dragging keep ownership.
 @Composable
 internal fun Modifier.glassMotion():Modifier{
-    if(!LocalGlass.current||!LocalMotion.current.enabled)return this
+    if(!LocalGlass.current || LocalGlassStyle.current != GlassStyle.LIQUID || !LocalMotion.current.enabled)return this
     var held by remember{mutableStateOf(false)}
     var point by remember{mutableStateOf(Offset.Zero)}
     val pressure=animateFloatAsState(if(held)1f else 0f,

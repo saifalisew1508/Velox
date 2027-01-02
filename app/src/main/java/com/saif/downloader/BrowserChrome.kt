@@ -638,7 +638,7 @@ internal fun DownloadGlyph(color: Color) {
 }
 
 // A web page is a separate surface. Give the capsule its own tonal boundary.
-private fun Modifier.addressContrast(onDark: Boolean): Modifier {
+internal fun Modifier.addressContrast(onDark: Boolean): Modifier {
     val shade = if (onDark) Color.White else Color(0xff172746)
     return background(shade.copy(alpha = if (onDark) .11f else .075f))
         .border(1.dp, shade.copy(alpha = if (onDark) .32f else .24f), RoundedCornerShape(22.dp))
