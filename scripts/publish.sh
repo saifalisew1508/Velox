@@ -8,7 +8,7 @@ if [[ "$(git log -1 --format=%s)" != "Publish Velox $tag" ]]; then
     echo "No publication requested for $tag."
     exit 0
 fi
-test "$(git rev-parse HEAD^)" = "${SOURCE_SHA:?Missing verified build SHA}"
+git merge-base --is-ancestor "${SOURCE_SHA:?Missing verified build SHA}" HEAD
 notes="releases/$version.md"
 test -s "$notes"
 out=$(mktemp -d)
@@ -51,6 +51,7 @@ else
 fi
 (cd "$out"; sha256sum Velox-* > SHA256SUMS.txt)
 cp "$notes" "$out/notes.md"
+printf '\nBuilt from [%s](%s/%s/commit/%s).\n' "$SOURCE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$SOURCE_SHA" >> "$out/notes.md"
 {
     if [[ -z "${VELOX_KEYSTORE_B64:-}" ]]; then
         printf '\nAndroid APKs unavailable until permanent signing is configured.\n'
@@ -64,7 +65,7 @@ cp "$notes" "$out/notes.md"
     done
 } >> "$out/notes.md"
 if git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$tag" > "$out/tag"; then
-    test "$(cut -f1 "$out/tag")" = "$SOURCE_SHA"
+    test "$(cut -f1 "$out/tag")" = "$GITHUB_SHA"
 else
     test "$?" = 2
 fi
@@ -81,9 +82,9 @@ if gh release view "$tag" --json isDraft,targetCommitish > "$out/status.json" 2>
             exit 1
         fi
     fi
-    test "$(jq -r .targetCommitish "$out/status.json")" = "$SOURCE_SHA"
+    test "$(jq -r .targetCommitish "$out/status.json")" = "$GITHUB_SHA"
 else
-    gh release create "$tag" --draft --target "$SOURCE_SHA" --title "Velox $version • Android, Windows and iOS" --notes-file "$out/notes.md"
+    gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Velox $version • Android, Windows and iOS" --notes-file "$out/notes.md"
 fi
 gh release upload "$tag" "$out"/Velox-* "$out"/SHA256SUMS.txt --clobber
 gh release edit "$tag" --draft=false --notes-file "$out/notes.md"
