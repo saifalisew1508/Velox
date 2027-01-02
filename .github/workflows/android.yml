@@ -2,12 +2,16 @@ name: Velox Android and iOS
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Publish Velox v')
     env:
       HAS_SIGNER: ${{ secrets.VELOX_KEYSTORE_B64 != '' }}
     runs-on: ubuntu-latest
@@ -72,6 +76,7 @@ jobs:
           path: app/build/outputs/apk/release/*-unsigned.apk
           if-no-files-found: error
   play:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Publish Velox v')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -182,6 +187,7 @@ jobs:
           path: diagnostics/
           if-no-files-found: warn
   ios:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Publish Velox v')
     runs-on: macos-26
     timeout-minutes: 20
     steps:
@@ -199,6 +205,7 @@ jobs:
           name: ios-launch
           path: ${{ runner.temp }}/ios-launch.png
   windows:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Publish Velox v')
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -241,10 +248,10 @@ jobs:
   release:
     # Ordinary main commits build artifacts only. Publish with a dedicated release commit.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Publish Velox v')
-    needs: [build, play, windows, ios]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     concurrency:
       group: velox-versioned-releases
       cancel-in-progress: false
@@ -252,6 +259,25 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Match the successful main build to the exact parent
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$SOURCE_SHA"
+          test "$(git rev-list --parents -n 1 HEAD | wc -w)" -eq 2
+          git diff --exit-code "$SOURCE_SHA" HEAD -- . ':!.github/workflows/android.yml' ':!scripts/publish.sh'
+          run=$(git log -1 --format=%b | sed -n 's/^Build-Run: \([0-9][0-9]*\)$/\1/p')
+          [[ "$run" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
+            jq -e --arg sha "$SOURCE_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .head_sha == $sha and .head_branch == "main" and .event == "push" and
+              .head_repository.full_name == $repo and .path == ".github/workflows/android.yml" and
+              .status == "completed" and .conclusion == "success"'
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
@@ -259,45 +285,16 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: packages
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.run }}
+          pattern: '{velox-ios,velox-windows,play-release-unsigned,standalone-release}'
       - name: Publish this version once
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.before }}
           VELOX_CERT_SHA256: ${{ vars.VELOX_CERT_SHA256 }}
           VELOX_KEYSTORE_B64: ${{ secrets.VELOX_KEYSTORE_B64 }}
           VELOX_KEY_ALIAS: ${{ secrets.VELOX_KEY_ALIAS }}
           VELOX_STORE_PASSWORD: ${{ secrets.VELOX_STORE_PASSWORD }}
           VELOX_KEY_PASSWORD: ${{ secrets.VELOX_KEY_PASSWORD }}
         run: bash scripts/publish.sh
-  ios-release:
-    needs: [ios, release]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: velox-ios
-          path: ios-packages
-      - name: Attach tested iOS packages to the matching release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          version=$(awk -F'"' '/versionName =/{print $2;exit}' app/build.gradle.kts)
-          tag=v$version
-          if [[ $(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha') != "$GITHUB_SHA" ]]; then
-            echo "This version belongs to a different commit. Leaving it unchanged."
-            exit 0
-          fi
-          cd ios-packages
-          files=("Velox-$version-ios-unsigned.ipa" "Velox-$version-ios-simulator-arm64.zip")
-          sha256sum "${files[@]}" > SHA256SUMS-ios.txt
-          existing=$(gh release view "$tag" --json assets --jq '.assets[].name')
-          for file in "${files[@]}" SHA256SUMS-ios.txt; do
-            if ! grep -Fxq "$file" <<<"$existing"; then
-              gh release upload "$tag" "$file"
-            fi
-          done

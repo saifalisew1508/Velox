@@ -8,12 +8,19 @@ if [[ "$(git log -1 --format=%s)" != "Publish Velox $tag" ]]; then
     echo "No publication requested for $tag."
     exit 0
 fi
+test "$(git rev-parse HEAD^)" = "${SOURCE_SHA:?Missing verified build SHA}"
 notes="releases/$version.md"
 test -s "$notes"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 cp "packages/velox-windows/Velox-$version-windows-x64.zip" "$out/"
 cp "packages/velox-windows/Velox-$version-windows-x64-setup.exe" "$out/"
+for suffix in ios-unsigned.ipa ios-simulator-arm64.zip; do
+    file="Velox-$version-$suffix"
+    test -s "packages/velox-ios/$file"
+    cp "packages/velox-ios/$file" "$out/"
+done
+(cd "$out"; sha256sum Velox-*-ios-* > SHA256SUMS-ios.txt)
 aab=packages/play-release-unsigned/app-release.aab
 # Keep the signing key confined to the release job. Never sign a debug build with it.
 if [[ -n "${VELOX_KEYSTORE_B64:-}" ]]; then
@@ -56,6 +63,11 @@ cp "$notes" "$out/notes.md"
         printf -- '- [%s](%s/%s/releases/download/%s/%s)\n' "$base" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$tag" "$base"
     done
 } >> "$out/notes.md"
+if git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$tag" > "$out/tag"; then
+    test "$(cut -f1 "$out/tag")" = "$SOURCE_SHA"
+else
+    test "$?" = 2
+fi
 if gh release view "$tag" --json isDraft,targetCommitish > "$out/status.json" 2>/dev/null; then
     if [[ $(jq -r .isDraft "$out/status.json") == false ]]; then
         echo "Published tag already exists. Leaving it unchanged."
@@ -69,9 +81,9 @@ if gh release view "$tag" --json isDraft,targetCommitish > "$out/status.json" 2>
             exit 1
         fi
     fi
-    test "$(jq -r .targetCommitish "$out/status.json")" = "$GITHUB_SHA"
+    test "$(jq -r .targetCommitish "$out/status.json")" = "$SOURCE_SHA"
 else
-    gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Velox $version • Android and Windows" --notes-file "$out/notes.md"
+    gh release create "$tag" --draft --target "$SOURCE_SHA" --title "Velox $version • Android, Windows and iOS" --notes-file "$out/notes.md"
 fi
 gh release upload "$tag" "$out"/Velox-* "$out"/SHA256SUMS.txt --clobber
 gh release edit "$tag" --draft=false --notes-file "$out/notes.md"
